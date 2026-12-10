@@ -10,12 +10,19 @@ use time::macros::date;
 use time::{Date, Month};
 
 /// 年月
+///
+/// 年は[`MIN_YEAR`]から[`MAX_YEAR`]まで、月は1から12までであることを、
+/// [`YearMonth::new`]などの構築処理が保証する。
+/// フィールドは非公開であるため、範囲外の値を持つ年月を直接構築できない。
+///
+/// ```compile_fail
+/// use year_month::YearMonth;
+/// let ym = YearMonth { year: 2025, month: 13 };
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct YearMonth {
-    /// 年
-    pub year: i32,
-    /// 月
-    pub month: u8,
+    year: i32,
+    month: u8,
 }
 
 /// 年月操作エラー
@@ -56,8 +63,8 @@ impl YearMonth {
     /// ```
     /// use year_month::{YearMonth, YearMonthError};
     /// let ym = YearMonth::new(2025, 2).unwrap();
-    /// assert_eq!(ym.year, 2025);
-    /// assert_eq!(ym.month, 2);
+    /// assert_eq!(ym.year(), 2025);
+    /// assert_eq!(ym.month(), 2);
     /// let ym = YearMonth::new(0, 1);
     /// assert_eq!(ym.err().unwrap(), YearMonthError::InvalidYear(0));
     /// let ym = YearMonth::new(1, 13);
@@ -71,6 +78,33 @@ impl YearMonth {
             return Err(YearMonthError::InvalidMonth(month));
         }
         Ok(Self { year, month })
+    }
+
+    /// 年を返します。
+    ///
+    /// ```
+    /// use year_month::YearMonth;
+    /// let ym = YearMonth::new(2025, 2).unwrap();
+    /// assert_eq!(ym.year(), 2025);
+    /// ```
+    pub fn year(&self) -> i32 {
+        self.year
+    }
+
+    /// 月を返します。
+    ///
+    /// ```
+    /// use year_month::YearMonth;
+    /// let ym = YearMonth::new(2025, 2).unwrap();
+    /// assert_eq!(ym.month(), 2);
+    /// ```
+    pub fn month(&self) -> u8 {
+        self.month
+    }
+
+    fn time_month(&self) -> Month {
+        // 構築処理が月を1から12に制限しているため、変換は失敗しない
+        Month::try_from(self.month).expect("month is always between 1 and 12")
     }
 
     /// 次の年月を返します。
@@ -135,8 +169,7 @@ impl YearMonth {
     /// assert_eq!(YearMonth::new(2024, 2).unwrap().number_of_days(), 29);
     /// ```
     pub fn number_of_days(&self) -> u8 {
-        let month = Month::try_from(self.month).unwrap();
-        month.length(self.year)
+        self.time_month().length(self.year)
     }
 
     /// 指定した年月までの年月を走査するイテレーターを返します。
@@ -175,7 +208,10 @@ impl YearMonth {
         }
         let end = match to {
             Some(ym) => ym,
-            None => YearMonth::new(9999, 12).unwrap(),
+            None => YearMonth {
+                year: MAX_YEAR,
+                month: 12,
+            },
         };
         Ok(YearMonthIterator::new(*self, end))
     }
@@ -193,7 +229,9 @@ impl YearMonth {
     /// assert_eq!(ym.first(), date!(2025 - 02 - 01));
     /// ```
     pub fn first(&self) -> Date {
-        Date::from_calendar_date(self.year, Month::try_from(self.month).unwrap(), 1).unwrap()
+        // 構築処理が年と月を有効な範囲に制限しているため、各月の1日は必ず存在する
+        Date::from_calendar_date(self.year, self.time_month(), 1)
+            .expect("the first day of a valid year and month always exists")
     }
 
     /// 年月の最後の日付を返します。
@@ -212,7 +250,9 @@ impl YearMonth {
     /// ```
     pub fn last(&self) -> Date {
         let days = self.number_of_days();
-        Date::from_calendar_date(self.year, Month::try_from(self.month).unwrap(), days).unwrap()
+        // 日数は年と月から求めた値であるため、その月の末日は必ず存在する
+        Date::from_calendar_date(self.year, self.time_month(), days)
+            .expect("the last day of a valid year and month always exists")
     }
 
     /// 年月が日付を含むか確認します。
@@ -440,8 +480,8 @@ mod tests {
         let ym = YearMonth::new(year, month);
         assert!(ym.is_ok());
         let ym = ym.unwrap();
-        assert_eq!(ym.year, year);
-        assert_eq!(ym.month, month);
+        assert_eq!(ym.year(), year);
+        assert_eq!(ym.month(), month);
     }
 
     #[rstest::rstest]
@@ -716,7 +756,7 @@ mod test_year_month_new {
         #[case] month: u8,
     ) -> anyhow::Result<()> {
         let ym = YearMonth::new(year, month)?;
-        assert_eq!((ym.year, ym.month), (year, month));
+        assert_eq!((ym.year(), ym.month()), (year, month));
         Ok(())
     }
 
@@ -1207,5 +1247,25 @@ mod test_year_month_error {
     )]
     fn test_error_display_message(#[case] error: YearMonthError, #[case] expected: &str) {
         assert_eq!(error.to_string(), expected);
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_accessors {
+    use super::*;
+
+    // 年と月の下限値および上限値で、構築時の年と月を返すことを確認
+    #[rstest::rstest]
+    #[case(MIN_YEAR, 1)]
+    #[case(2025, 2)]
+    #[case(MAX_YEAR, 12)]
+    fn test_accessors_return_constructed_values(
+        #[case] year: i32,
+        #[case] month: u8,
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        assert_eq!(ym.year(), year);
+        assert_eq!(ym.month(), month);
+        Ok(())
     }
 }
