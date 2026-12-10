@@ -367,6 +367,29 @@ impl std::str::FromStr for YearMonth {
     }
 }
 
+impl TryFrom<Date> for YearMonth {
+    type Error = Error;
+
+    /// 日付から、その日付を含む年月を構築します。
+    ///
+    /// # Errors
+    ///
+    /// 日付の年が[`MIN_YEAR`]から[`MAX_YEAR`]までの範囲外の場合は、
+    /// [`Error::InvalidYear`]を返します。
+    ///
+    /// ```
+    /// use time::macros::date;
+    /// use year_month::{self, YearMonth};
+    /// let ym = YearMonth::try_from(date!(2025 - 02 - 15)).unwrap();
+    /// assert_eq!(ym, YearMonth::new(2025, 2).unwrap());
+    /// let result = YearMonth::try_from(date!(0000 - 12 - 31));
+    /// assert_eq!(result, Err(year_month::Error::InvalidYear(0)));
+    /// ```
+    fn try_from(date: Date) -> Result<Self> {
+        Self::new(date.year(), u8::from(date.month()))
+    }
+}
+
 impl std::fmt::Display for YearMonth {
     /// ```
     /// use year_month::YearMonth;
@@ -1060,5 +1083,67 @@ mod test_year_month_error {
     )]
     fn test_error_display_message(#[case] error: Error, #[case] expected: &str) {
         assert_eq!(error.to_string(), expected);
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_try_from_date {
+    use super::*;
+
+    // 年の下限と上限、月の初日と末日およびうるう日を含む日付から、その日付を含む年月を構築することを確認
+    #[rstest::rstest]
+    #[case((MIN_YEAR, Month::January, 1), (MIN_YEAR, 1))]
+    #[case((2025, Month::February, 1), (2025, 2))]
+    #[case((2025, Month::February, 28), (2025, 2))]
+    #[case((2024, Month::February, 29), (2024, 2))]
+    #[case((2025, Month::December, 31), (2025, 12))]
+    #[case((MAX_YEAR, Month::December, 31), (MAX_YEAR, 12))]
+    fn test_try_from_date_returns_containing_year_month(
+        #[case] (year, month, day): (i32, Month, u8),
+        #[case] (expected_year, expected_month): (i32, u8),
+    ) -> anyhow::Result<()> {
+        let date = Date::from_calendar_date(year, month, day)?;
+        let ym = YearMonth::try_from(date)?;
+        assert_eq!(ym, YearMonth::new(expected_year, expected_month)?);
+        assert!(ym.contains(date), "date:{date}, ym:{ym}");
+        Ok(())
+    }
+
+    // 年の下限より前の日付を拒否することを確認
+    #[rstest::rstest]
+    #[case((0, Month::December, 31), Error::InvalidYear(0))]
+    #[case((0, Month::January, 1), Error::InvalidYear(0))]
+    #[case((-1, Month::December, 31), Error::InvalidYear(-1))]
+    fn test_try_from_date_rejects_year_before_min(
+        #[case] (year, month, day): (i32, Month, u8),
+        #[case] expected: Error,
+    ) -> anyhow::Result<()> {
+        let date = Date::from_calendar_date(year, month, day)?;
+        assert_eq!(YearMonth::try_from(date), Err(expected));
+        Ok(())
+    }
+
+    // timeクレートが表せる最小の日付を拒否することを確認
+    #[test]
+    fn test_try_from_date_rejects_date_min() {
+        assert_eq!(
+            YearMonth::try_from(Date::MIN),
+            Err(Error::InvalidYear(Date::MIN.year()))
+        );
+    }
+
+    // 年月の最初の日付と最後の日付から、元の年月へ戻ることを確認
+    #[rstest::rstest]
+    #[case(MIN_YEAR, 1)]
+    #[case(2024, 2)]
+    #[case(MAX_YEAR, 12)]
+    fn test_try_from_date_round_trips_with_first_and_last(
+        #[case] year: i32,
+        #[case] month: u8,
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        assert_eq!(YearMonth::try_from(ym.first())?, ym);
+        assert_eq!(YearMonth::try_from(ym.last())?, ym);
+        Ok(())
     }
 }
