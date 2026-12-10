@@ -27,7 +27,7 @@ pub struct YearMonth {
 
 /// 年月操作エラー
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
-pub enum YearMonthError {
+pub enum Error {
     #[error("The year is invalid: {0}")]
     InvalidYear(i32),
     #[error("The month is invalid: {0}")]
@@ -45,7 +45,7 @@ pub enum YearMonthError {
 }
 
 /// 年月操作結果
-pub type YearMonthResult<T> = Result<T, YearMonthError>;
+pub type Result<T> = std::result::Result<T, Error>;
 
 /// 年の最小値
 pub const MIN_YEAR: i32 = 1;
@@ -61,21 +61,21 @@ impl YearMonth {
     /// * `month` - 月
     ///
     /// ```
-    /// use year_month::{YearMonth, YearMonthError};
+    /// use year_month::{self, YearMonth};
     /// let ym = YearMonth::new(2025, 2).unwrap();
     /// assert_eq!(ym.year(), 2025);
     /// assert_eq!(ym.month(), 2);
     /// let ym = YearMonth::new(0, 1);
-    /// assert_eq!(ym.err().unwrap(), YearMonthError::InvalidYear(0));
+    /// assert_eq!(ym.err().unwrap(), year_month::Error::InvalidYear(0));
     /// let ym = YearMonth::new(1, 13);
-    /// assert_eq!(ym.err().unwrap(), YearMonthError::InvalidMonth(13));
+    /// assert_eq!(ym.err().unwrap(), year_month::Error::InvalidMonth(13));
     /// ```
-    pub fn new(year: i32, month: u8) -> YearMonthResult<Self> {
+    pub fn new(year: i32, month: u8) -> Result<Self> {
         if !(MIN_YEAR..=MAX_YEAR).contains(&year) {
-            return Err(YearMonthError::InvalidYear(year));
+            return Err(Error::InvalidYear(year));
         }
         if !(1..=12).contains(&month) {
-            return Err(YearMonthError::InvalidMonth(month));
+            return Err(Error::InvalidMonth(month));
         }
         Ok(Self { year, month })
     }
@@ -114,12 +114,12 @@ impl YearMonth {
     /// 次の年月
     ///
     /// ```
-    /// use year_month::{YearMonth, YearMonthError};
+    /// use year_month::{self, YearMonth};
     /// assert_eq!(YearMonth::new(2025, 2).unwrap().next().unwrap(), YearMonth::new(2025, 3).unwrap());
     /// assert_eq!(YearMonth::new(2025, 12).unwrap().next().unwrap(), YearMonth::new(2026, 1).unwrap());
-    /// assert_eq!(YearMonth::new(9999, 12).unwrap().next().err().unwrap(), YearMonthError::OutOfYearRange(10000));
+    /// assert_eq!(YearMonth::new(9999, 12).unwrap().next().err().unwrap(), year_month::Error::OutOfYearRange(10000));
     /// ```
-    pub fn next(&self) -> YearMonthResult<Self> {
+    pub fn next(&self) -> Result<Self> {
         let mut year = self.year;
         let mut month = self.month + 1;
         if month == 13 {
@@ -127,7 +127,7 @@ impl YearMonth {
             year += 1;
         }
         match MAX_YEAR < year {
-            true => Err(YearMonthError::OutOfYearRange(year)),
+            true => Err(Error::OutOfYearRange(year)),
             false => Ok(Self { year, month }),
         }
     }
@@ -139,12 +139,12 @@ impl YearMonth {
     /// 前の年月
     ///
     /// ```
-    /// use year_month::{YearMonth, YearMonthError};
+    /// use year_month::{self, YearMonth};
     /// assert_eq!(YearMonth::new(2025, 2).unwrap().prev().unwrap(), YearMonth::new(2025, 1).unwrap());
     /// assert_eq!(YearMonth::new(2025, 1).unwrap().prev().unwrap(), YearMonth::new(2024, 12).unwrap());
-    /// assert_eq!(YearMonth::new(1, 1).unwrap().prev().err().unwrap(), YearMonthError::OutOfYearRange(0));
+    /// assert_eq!(YearMonth::new(1, 1).unwrap().prev().err().unwrap(), year_month::Error::OutOfYearRange(0));
     /// ```
-    pub fn prev(&self) -> YearMonthResult<Self> {
+    pub fn prev(&self) -> Result<Self> {
         let mut year = self.year;
         let mut month = self.month - 1;
         if month == 0 {
@@ -152,7 +152,7 @@ impl YearMonth {
             year -= 1;
         }
         match year < MIN_YEAR {
-            true => Err(YearMonthError::OutOfYearRange(year)),
+            true => Err(Error::OutOfYearRange(year)),
             false => Ok(Self { year, month }),
         }
     }
@@ -202,9 +202,9 @@ impl YearMonth {
     ///     assert_eq!(actual, expected);
     /// }
     /// ```
-    pub fn iter(&self, to: Option<YearMonth>) -> YearMonthResult<YearMonthIterator> {
+    pub fn iter(&self, to: Option<YearMonth>) -> Result<YearMonthIterator> {
         if to.is_some() && to.unwrap() < *self {
-            return Err(YearMonthError::IteratorError);
+            return Err(Error::IteratorError);
         }
         let end = match to {
             Some(ym) => ym,
@@ -321,10 +321,10 @@ impl YearMonth {
     ///     assert_eq!(actual, expected.unwrap());
     ///     expected = expected.unwrap().next_day()
     /// }
-    pub fn dates_to_year_month(&self, to: Option<YearMonth>) -> YearMonthResult<DateIterator> {
+    pub fn dates_to_year_month(&self, to: Option<YearMonth>) -> Result<DateIterator> {
         // 引数toの年月は、この年月以降の年月でなければならない
         if to.is_some() && to.unwrap() < *self {
-            return Err(YearMonthError::IteratorError);
+            return Err(Error::IteratorError);
         }
         let end = match to {
             Some(to) => to.last(),
@@ -335,7 +335,7 @@ impl YearMonth {
 }
 
 impl std::str::FromStr for YearMonth {
-    type Err = YearMonthError;
+    type Err = Error;
 
     /// 年と月をハイフンでつなげた文字列から年月を構築する。
     ///
@@ -355,16 +355,14 @@ impl std::str::FromStr for YearMonth {
     /// let ym = YearMonth::from_str("1-02").unwrap();
     /// assert_eq!(ym, YearMonth::new(1, 2).unwrap());
     /// ```
-    fn from_str(s: &str) -> YearMonthResult<Self> {
-        let (year, month) = s
-            .split_once('-')
-            .ok_or(YearMonthError::InvalidFormat(s.into()))?;
+    fn from_str(s: &str) -> Result<Self> {
+        let (year, month) = s.split_once('-').ok_or(Error::InvalidFormat(s.into()))?;
         let year = year
             .parse::<i32>()
-            .map_err(|_| YearMonthError::InvalidYearFormat(year.into()))?;
+            .map_err(|_| Error::InvalidYearFormat(year.into()))?;
         let month = month
             .parse::<u8>()
-            .map_err(|_| YearMonthError::InvalidMonthFormat(month.into()))?;
+            .map_err(|_| Error::InvalidMonthFormat(month.into()))?;
         Self::new(year, month)
     }
 }
@@ -484,20 +482,20 @@ mod test_year_month_new {
 
     // 型の極値を含む範囲外の年と月を拒否し、年と月の両方が不正な場合は年のエラーを返すことを確認
     #[rstest::rstest]
-    #[case(i32::MIN, 1, YearMonthError::InvalidYear(i32::MIN))]
-    #[case(-1, 1, YearMonthError::InvalidYear(-1))]
-    #[case(0, 12, YearMonthError::InvalidYear(0))]
-    #[case(10000, 1, YearMonthError::InvalidYear(10000))]
-    #[case(i32::MAX, 1, YearMonthError::InvalidYear(i32::MAX))]
-    #[case(2025, 0, YearMonthError::InvalidMonth(0))]
-    #[case(2025, 13, YearMonthError::InvalidMonth(13))]
-    #[case(2025, u8::MAX, YearMonthError::InvalidMonth(u8::MAX))]
-    #[case(0, 0, YearMonthError::InvalidYear(0))]
-    #[case(10000, 13, YearMonthError::InvalidYear(10000))]
+    #[case(i32::MIN, 1, Error::InvalidYear(i32::MIN))]
+    #[case(-1, 1, Error::InvalidYear(-1))]
+    #[case(0, 12, Error::InvalidYear(0))]
+    #[case(10000, 1, Error::InvalidYear(10000))]
+    #[case(i32::MAX, 1, Error::InvalidYear(i32::MAX))]
+    #[case(2025, 0, Error::InvalidMonth(0))]
+    #[case(2025, 13, Error::InvalidMonth(13))]
+    #[case(2025, u8::MAX, Error::InvalidMonth(u8::MAX))]
+    #[case(0, 0, Error::InvalidYear(0))]
+    #[case(10000, 13, Error::InvalidYear(10000))]
     fn test_new_rejects_out_of_range_values(
         #[case] year: i32,
         #[case] month: u8,
-        #[case] expected: YearMonthError,
+        #[case] expected: Error,
     ) {
         assert_eq!(YearMonth::new(year, month), Err(expected));
     }
@@ -548,7 +546,7 @@ mod test_year_month_next {
     #[test]
     fn test_next_rejects_max_year_month() -> anyhow::Result<()> {
         let ym = YearMonth::new(MAX_YEAR, 12)?;
-        assert_eq!(ym.next(), Err(YearMonthError::OutOfYearRange(10000)));
+        assert_eq!(ym.next(), Err(Error::OutOfYearRange(10000)));
         Ok(())
     }
 }
@@ -579,7 +577,7 @@ mod test_year_month_prev {
     #[test]
     fn test_prev_rejects_min_year_month() -> anyhow::Result<()> {
         let ym = YearMonth::new(MIN_YEAR, 1)?;
-        assert_eq!(ym.prev(), Err(YearMonthError::OutOfYearRange(0)));
+        assert_eq!(ym.prev(), Err(Error::OutOfYearRange(0)));
         Ok(())
     }
 
@@ -646,7 +644,7 @@ mod test_year_month_iter {
     use super::*;
 
     fn year_months(values: &[(i32, u8)]) -> anyhow::Result<Vec<YearMonth>> {
-        let result: Result<Vec<YearMonth>, YearMonthError> = values
+        let result: Result<Vec<YearMonth>> = values
             .iter()
             .map(|&(year, month)| YearMonth::new(year, month))
             .collect();
@@ -721,10 +719,7 @@ mod test_year_month_iter {
     ) -> anyhow::Result<()> {
         let from = YearMonth::new(from_year, from_month)?;
         let to = YearMonth::new(to_year, to_month)?;
-        assert!(matches!(
-            from.iter(Some(to)),
-            Err(YearMonthError::IteratorError)
-        ));
+        assert!(matches!(from.iter(Some(to)), Err(Error::IteratorError)));
         Ok(())
     }
 }
@@ -904,7 +899,7 @@ mod test_year_month_dates_to_year_month {
         let to = YearMonth::new(to_year, to_month)?;
         assert!(matches!(
             from.dates_to_year_month(Some(to)),
-            Err(YearMonthError::IteratorError)
+            Err(Error::IteratorError)
         ));
         Ok(())
     }
@@ -934,32 +929,29 @@ mod test_year_month_from_str {
 
     // 形式は正しいが範囲外の年または月を表す文字列を拒否することを確認
     #[rstest::rstest]
-    #[case("0-01", YearMonthError::InvalidYear(0))]
-    #[case("10000-01", YearMonthError::InvalidYear(10000))]
-    #[case("2025-0", YearMonthError::InvalidMonth(0))]
-    #[case("2025-00", YearMonthError::InvalidMonth(0))]
-    #[case("2025-13", YearMonthError::InvalidMonth(13))]
-    fn test_from_str_rejects_out_of_range_values(
-        #[case] s: &str,
-        #[case] expected: YearMonthError,
-    ) {
+    #[case("0-01", Error::InvalidYear(0))]
+    #[case("10000-01", Error::InvalidYear(10000))]
+    #[case("2025-0", Error::InvalidMonth(0))]
+    #[case("2025-00", Error::InvalidMonth(0))]
+    #[case("2025-13", Error::InvalidMonth(13))]
+    fn test_from_str_rejects_out_of_range_values(#[case] s: &str, #[case] expected: Error) {
         assert_eq!(YearMonth::from_str(s), Err(expected));
     }
 
     // 区切り文字がない文字列、空の年または月、数値に変換できない文字列および型の範囲を超える数値を拒否することを確認
     #[rstest::rstest]
-    #[case("", YearMonthError::InvalidFormat("".into()))]
-    #[case("2025", YearMonthError::InvalidFormat("2025".into()))]
-    #[case("2025/01", YearMonthError::InvalidFormat("2025/01".into()))]
-    #[case("-1", YearMonthError::InvalidYearFormat("".into()))]
-    #[case("xxxx-1", YearMonthError::InvalidYearFormat("xxxx".into()))]
-    #[case(" 2025-01", YearMonthError::InvalidYearFormat(" 2025".into()))]
-    #[case("2147483648-01", YearMonthError::InvalidYearFormat("2147483648".into()))]
-    #[case("2025-", YearMonthError::InvalidMonthFormat("".into()))]
-    #[case("2025-xx", YearMonthError::InvalidMonthFormat("xx".into()))]
-    #[case("2025-01-01", YearMonthError::InvalidMonthFormat("01-01".into()))]
-    #[case("2025-256", YearMonthError::InvalidMonthFormat("256".into()))]
-    fn test_from_str_rejects_malformed_strings(#[case] s: &str, #[case] expected: YearMonthError) {
+    #[case("", Error::InvalidFormat("".into()))]
+    #[case("2025", Error::InvalidFormat("2025".into()))]
+    #[case("2025/01", Error::InvalidFormat("2025/01".into()))]
+    #[case("-1", Error::InvalidYearFormat("".into()))]
+    #[case("xxxx-1", Error::InvalidYearFormat("xxxx".into()))]
+    #[case(" 2025-01", Error::InvalidYearFormat(" 2025".into()))]
+    #[case("2147483648-01", Error::InvalidYearFormat("2147483648".into()))]
+    #[case("2025-", Error::InvalidMonthFormat("".into()))]
+    #[case("2025-xx", Error::InvalidMonthFormat("xx".into()))]
+    #[case("2025-01-01", Error::InvalidMonthFormat("01-01".into()))]
+    #[case("2025-256", Error::InvalidMonthFormat("256".into()))]
+    fn test_from_str_rejects_malformed_strings(#[case] s: &str, #[case] expected: Error) {
         assert_eq!(YearMonth::from_str(s), Err(expected));
     }
 }
@@ -1056,20 +1048,17 @@ mod test_year_month_error {
 
     // 各エラーが値を含むメッセージを出力することを確認
     #[rstest::rstest]
-    #[case(YearMonthError::InvalidYear(0), "The year is invalid: 0")]
-    #[case(YearMonthError::InvalidMonth(13), "The month is invalid: 13")]
-    #[case(YearMonthError::InvalidFormat("2025".into()), "The string format is invalid: 2025")]
-    #[case(YearMonthError::InvalidYearFormat("xx".into()), "The string format of year is invalid: xx")]
-    #[case(YearMonthError::InvalidMonthFormat("yy".into()), "The string format of month is invalid: yy")]
+    #[case(Error::InvalidYear(0), "The year is invalid: 0")]
+    #[case(Error::InvalidMonth(13), "The month is invalid: 13")]
+    #[case(Error::InvalidFormat("2025".into()), "The string format is invalid: 2025")]
+    #[case(Error::InvalidYearFormat("xx".into()), "The string format of year is invalid: xx")]
+    #[case(Error::InvalidMonthFormat("yy".into()), "The string format of month is invalid: yy")]
+    #[case(Error::OutOfYearRange(10000), "The year is out of range: 10000")]
     #[case(
-        YearMonthError::OutOfYearRange(10000),
-        "The year is out of range: 10000"
-    )]
-    #[case(
-        YearMonthError::IteratorError,
+        Error::IteratorError,
         "The YearMonth specified when constructing an iterator must be greater or equal"
     )]
-    fn test_error_display_message(#[case] error: YearMonthError, #[case] expected: &str) {
+    fn test_error_display_message(#[case] error: Error, #[case] expected: &str) {
         assert_eq!(error.to_string(), expected);
     }
 }
