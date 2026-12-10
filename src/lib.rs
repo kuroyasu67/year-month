@@ -700,3 +700,512 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod test_year_month_new {
+    use super::*;
+
+    // 年と月の下限値および上限値で年月を構築できることを確認
+    #[rstest::rstest]
+    #[case(MIN_YEAR, 1)]
+    #[case(MIN_YEAR, 12)]
+    #[case(MAX_YEAR, 1)]
+    #[case(MAX_YEAR, 12)]
+    fn test_new_accepts_boundary_values(
+        #[case] year: i32,
+        #[case] month: u8,
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        assert_eq!((ym.year, ym.month), (year, month));
+        Ok(())
+    }
+
+    // 型の極値を含む範囲外の年と月を拒否し、年と月の両方が不正な場合は年のエラーを返すことを確認
+    #[rstest::rstest]
+    #[case(i32::MIN, 1, YearMonthError::InvalidYear(i32::MIN))]
+    #[case(-1, 1, YearMonthError::InvalidYear(-1))]
+    #[case(i32::MAX, 1, YearMonthError::InvalidYear(i32::MAX))]
+    #[case(2025, u8::MAX, YearMonthError::InvalidMonth(u8::MAX))]
+    #[case(0, 0, YearMonthError::InvalidYear(0))]
+    #[case(10000, 13, YearMonthError::InvalidYear(10000))]
+    fn test_new_rejects_out_of_range_values(
+        #[case] year: i32,
+        #[case] month: u8,
+        #[case] expected: YearMonthError,
+    ) {
+        assert_eq!(YearMonth::new(year, month), Err(expected));
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_next {
+    use super::*;
+
+    // 年をまたぐ場合と上限の前年をまたぐ場合に、次の年月を返すことを確認
+    #[rstest::rstest]
+    #[case((2025, 12), (2026, 1))]
+    #[case((9998, 12), (9999, 1))]
+    #[case((MIN_YEAR, 1), (MIN_YEAR, 2))]
+    fn test_next_returns_following_year_month(
+        #[case] (year, month): (i32, u8),
+        #[case] (expected_year, expected_month): (i32, u8),
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        assert_eq!(ym.next()?, YearMonth::new(expected_year, expected_month)?);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_prev {
+    use super::*;
+
+    // 同じ年の中、年をまたぐ場合および下限と上限の付近で、前の年月を返すことを確認
+    #[rstest::rstest]
+    #[case((2025, 2), (2025, 1))]
+    #[case((MIN_YEAR, 2), (MIN_YEAR, 1))]
+    #[case((2, 1), (MIN_YEAR, 12))]
+    #[case((MAX_YEAR, 12), (MAX_YEAR, 11))]
+    #[case((MAX_YEAR, 1), (9998, 12))]
+    fn test_prev_returns_preceding_year_month(
+        #[case] (year, month): (i32, u8),
+        #[case] (expected_year, expected_month): (i32, u8),
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        assert_eq!(ym.prev()?, YearMonth::new(expected_year, expected_month)?);
+        Ok(())
+    }
+
+    // 次の年月の前の年月が元の年月に戻ることを確認
+    #[rstest::rstest]
+    #[case(MIN_YEAR, 1)]
+    #[case(2025, 12)]
+    #[case(9999, 11)]
+    fn test_prev_of_next_is_identity(#[case] year: i32, #[case] month: u8) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        assert_eq!(ym.next()?.prev()?, ym);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_number_of_days {
+    use super::*;
+
+    // 4、100および400で割り切れるかどうかによるうるう年の規則に従い、2月の日数を返すことを確認
+    #[rstest::rstest]
+    #[case(MIN_YEAR, 28)]
+    #[case(4, 29)]
+    #[case(1900, 28)]
+    #[case(2000, 29)]
+    #[case(2023, 28)]
+    #[case(2024, 29)]
+    #[case(2100, 28)]
+    #[case(9996, 29)]
+    #[case(MAX_YEAR, 28)]
+    fn test_number_of_days_follows_leap_year_rule(
+        #[case] year: i32,
+        #[case] expected: u8,
+    ) -> anyhow::Result<()> {
+        assert_eq!(YearMonth::new(year, 2)?.number_of_days(), expected);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_iter {
+    use super::*;
+
+    fn year_months(values: &[(i32, u8)]) -> anyhow::Result<Vec<YearMonth>> {
+        let result: Result<Vec<YearMonth>, YearMonthError> = values
+            .iter()
+            .map(|&(year, month)| YearMonth::new(year, month))
+            .collect();
+        Ok(result?)
+    }
+
+    // 終了の年月を指定した場合、開始から終了までの年月を過不足なく返すことを確認
+    #[rstest::rstest]
+    #[case((2025, 1), (2025, 1), vec![(2025, 1)])]
+    #[case((2025, 1), (2025, 2), vec![(2025, 1), (2025, 2)])]
+    #[case((2024, 12), (2025, 1), vec![(2024, 12), (2025, 1)])]
+    #[case((9999, 12), (9999, 12), vec![(9999, 12)])]
+    fn test_iter_yields_exact_range_when_to_specified(
+        #[case] (from_year, from_month): (i32, u8),
+        #[case] (to_year, to_month): (i32, u8),
+        #[case] expected: Vec<(i32, u8)>,
+    ) -> anyhow::Result<()> {
+        let from = YearMonth::new(from_year, from_month)?;
+        let to = YearMonth::new(to_year, to_month)?;
+        let actual: Vec<YearMonth> = from.iter(Some(to))?.collect();
+        assert_eq!(actual, year_months(&expected)?);
+        Ok(())
+    }
+
+    // 2年分を走査した場合、24個の年月を昇順に返すことを確認
+    #[test]
+    fn test_iter_yields_all_months_over_two_years() -> anyhow::Result<()> {
+        let from = YearMonth::new(2024, 1)?;
+        let to = YearMonth::new(2025, 12)?;
+        let actual: Vec<YearMonth> = from.iter(Some(to))?.collect();
+        assert_eq!(actual.len(), 24);
+        assert_eq!(actual.first(), Some(&from));
+        assert_eq!(actual.last(), Some(&to));
+        assert!(actual.windows(2).all(|pair| pair[0] < pair[1]));
+        Ok(())
+    }
+
+    // 終了の年月を指定しない場合、9999年12月まで走査して終了することを確認
+    #[rstest::rstest]
+    #[case((9999, 11), vec![(9999, 11), (9999, 12)])]
+    #[case((9999, 12), vec![(9999, 12)])]
+    fn test_iter_yields_until_max_when_to_not_specified(
+        #[case] (year, month): (i32, u8),
+        #[case] expected: Vec<(i32, u8)>,
+    ) -> anyhow::Result<()> {
+        let from = YearMonth::new(year, month)?;
+        let actual: Vec<YearMonth> = from.iter(None)?.collect();
+        assert_eq!(actual, year_months(&expected)?);
+        Ok(())
+    }
+
+    // 走査を終えたイテレーターが、その後もNoneを返し続けることを確認
+    #[test]
+    fn test_iter_keeps_returning_none_after_exhausted() -> anyhow::Result<()> {
+        let from = YearMonth::new(2025, 1)?;
+        let mut iter = from.iter(Some(from))?;
+        assert_eq!(iter.next(), Some(from));
+        assert_eq!(iter.next(), None);
+        assert_eq!(iter.next(), None);
+        Ok(())
+    }
+
+    // 終了の年月が開始の年月より前の場合、エラーを返すことを確認
+    #[rstest::rstest]
+    #[case((2025, 1), (2024, 12))]
+    #[case((2025, 1), (2024, 1))]
+    #[case((MIN_YEAR, 2), (MIN_YEAR, 1))]
+    fn test_iter_rejects_to_before_from(
+        #[case] (from_year, from_month): (i32, u8),
+        #[case] (to_year, to_month): (i32, u8),
+    ) -> anyhow::Result<()> {
+        let from = YearMonth::new(from_year, from_month)?;
+        let to = YearMonth::new(to_year, to_month)?;
+        assert!(matches!(
+            from.iter(Some(to)),
+            Err(YearMonthError::IteratorError)
+        ));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_first {
+    use super::*;
+
+    // 年の下限、通常の年および年の上限で、年月の最初の日付を返すことを確認
+    #[rstest::rstest]
+    #[case((MIN_YEAR, 1), (MIN_YEAR, Month::January))]
+    #[case((2025, 12), (2025, Month::December))]
+    #[case((MAX_YEAR, 12), (MAX_YEAR, Month::December))]
+    fn test_first_returns_first_day(
+        #[case] (year, month): (i32, u8),
+        #[case] (expected_year, expected_month): (i32, Month),
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        let expected = Date::from_calendar_date(expected_year, expected_month, 1)?;
+        assert_eq!(ym.first(), expected);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_last {
+    use super::*;
+
+    // 年の下限と上限、およびうるう年の例外にあたる年で、年月の最後の日付を返すことを確認
+    #[rstest::rstest]
+    #[case((MIN_YEAR, 1), (MIN_YEAR, Month::January, 31))]
+    #[case((MAX_YEAR, 12), (MAX_YEAR, Month::December, 31))]
+    #[case((1900, 2), (1900, Month::February, 28))]
+    #[case((2000, 2), (2000, Month::February, 29))]
+    #[case((2025, 4), (2025, Month::April, 30))]
+    fn test_last_returns_last_day(
+        #[case] (year, month): (i32, u8),
+        #[case] (expected_year, expected_month, expected_day): (i32, Month, u8),
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        let expected = Date::from_calendar_date(expected_year, expected_month, expected_day)?;
+        assert_eq!(ym.last(), expected);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_contains {
+    use super::*;
+
+    // 年と月の両方が一致する日付だけを含むと判定することを確認
+    #[rstest::rstest]
+    #[case((2025, Month::February, 15), true)]
+    #[case((2024, Month::February, 15), false)]
+    #[case((2026, Month::February, 1), false)]
+    #[case((2025, Month::March, 1), false)]
+    #[case((2025, Month::January, 31), false)]
+    fn test_contains_requires_same_year_and_month(
+        #[case] (year, month, day): (i32, Month, u8),
+        #[case] expected: bool,
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(2025, 2)?;
+        let date = Date::from_calendar_date(year, month, day)?;
+        assert_eq!(ym.contains(date), expected);
+        Ok(())
+    }
+
+    // 年月の最初の日付と最後の日付を含むと判定することを確認
+    #[rstest::rstest]
+    #[case(MIN_YEAR, 1)]
+    #[case(2024, 2)]
+    #[case(MAX_YEAR, 12)]
+    fn test_contains_first_and_last_day(
+        #[case] year: i32,
+        #[case] month: u8,
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        assert!(ym.contains(ym.first()));
+        assert!(ym.contains(ym.last()));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_dates {
+    use super::*;
+
+    // 28日、29日、30日および31日の月で、最初の日付から最後の日付までを過不足なく返すことを確認
+    #[rstest::rstest]
+    #[case(2025, 2, 28)]
+    #[case(2024, 2, 29)]
+    #[case(2025, 4, 30)]
+    #[case(2025, 1, 31)]
+    #[case(MIN_YEAR, 1, 31)]
+    #[case(MAX_YEAR, 12, 31)]
+    fn test_dates_yields_every_day_of_month(
+        #[case] year: i32,
+        #[case] month: u8,
+        #[case] expected_len: usize,
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        let dates: Vec<Date> = ym.dates().collect();
+        assert_eq!(dates.len(), expected_len);
+        assert_eq!(dates.first(), Some(&ym.first()));
+        assert_eq!(dates.last(), Some(&ym.last()));
+        assert!(dates.iter().all(|&date| ym.contains(date)));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_dates_to_year_month {
+    use super::*;
+
+    // 終了の年月を指定した場合、開始の年月の初日から終了の年月の末日までを過不足なく返すことを確認
+    #[rstest::rstest]
+    #[case((2025, 2), (2025, 2), 28)]
+    #[case((2025, 2), (2025, 3), 59)]
+    #[case((2023, 12), (2024, 2), 91)]
+    #[case((MAX_YEAR, 12), (MAX_YEAR, 12), 31)]
+    fn test_dates_to_year_month_yields_exact_range(
+        #[case] (from_year, from_month): (i32, u8),
+        #[case] (to_year, to_month): (i32, u8),
+        #[case] expected_len: usize,
+    ) -> anyhow::Result<()> {
+        let from = YearMonth::new(from_year, from_month)?;
+        let to = YearMonth::new(to_year, to_month)?;
+        let dates: Vec<Date> = from.dates_to_year_month(Some(to))?.collect();
+        assert_eq!(dates.len(), expected_len);
+        assert_eq!(dates.first(), Some(&from.first()));
+        assert_eq!(dates.last(), Some(&to.last()));
+        assert!(dates
+            .windows(2)
+            .all(|pair| pair[0].next_day() == Some(pair[1])));
+        Ok(())
+    }
+
+    // 終了の年月を指定しない場合、9999年12月31日まで走査して終了することを確認
+    #[test]
+    fn test_dates_to_year_month_yields_until_max_date() -> anyhow::Result<()> {
+        let from = YearMonth::new(MAX_YEAR, 12)?;
+        let dates: Vec<Date> = from.dates_to_year_month(None)?.collect();
+        assert_eq!(dates.len(), 31);
+        assert_eq!(
+            dates.last(),
+            Some(&Date::from_calendar_date(MAX_YEAR, Month::December, 31)?)
+        );
+        Ok(())
+    }
+
+    // 終了の年月が開始の年月より前の場合、エラーを返すことを確認
+    #[rstest::rstest]
+    #[case((2025, 1), (2024, 12))]
+    #[case((MIN_YEAR, 2), (MIN_YEAR, 1))]
+    fn test_dates_to_year_month_rejects_to_before_from(
+        #[case] (from_year, from_month): (i32, u8),
+        #[case] (to_year, to_month): (i32, u8),
+    ) -> anyhow::Result<()> {
+        let from = YearMonth::new(from_year, from_month)?;
+        let to = YearMonth::new(to_year, to_month)?;
+        assert!(matches!(
+            from.dates_to_year_month(Some(to)),
+            Err(YearMonthError::IteratorError)
+        ));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_from_str {
+    use std::str::FromStr as _;
+
+    use super::*;
+
+    // 年と月の下限値および上限値を表す文字列から年月を構築できることを確認
+    #[rstest::rstest]
+    #[case("1-12", (MIN_YEAR, 12))]
+    #[case("9999-1", (MAX_YEAR, 1))]
+    #[case("9999-12", (MAX_YEAR, 12))]
+    fn test_from_str_accepts_boundary_values(
+        #[case] s: &str,
+        #[case] (year, month): (i32, u8),
+    ) -> anyhow::Result<()> {
+        assert_eq!(YearMonth::from_str(s)?, YearMonth::new(year, month)?);
+        Ok(())
+    }
+
+    // 形式は正しいが範囲外の年または月を表す文字列を拒否することを確認
+    #[rstest::rstest]
+    #[case("0-01", YearMonthError::InvalidYear(0))]
+    #[case("10000-01", YearMonthError::InvalidYear(10000))]
+    #[case("2025-0", YearMonthError::InvalidMonth(0))]
+    #[case("2025-00", YearMonthError::InvalidMonth(0))]
+    #[case("2025-13", YearMonthError::InvalidMonth(13))]
+    fn test_from_str_rejects_out_of_range_values(
+        #[case] s: &str,
+        #[case] expected: YearMonthError,
+    ) {
+        assert_eq!(YearMonth::from_str(s), Err(expected));
+    }
+
+    // 区切り文字がない文字列、数値に変換できない文字列および型の範囲を超える数値を拒否することを確認
+    #[rstest::rstest]
+    #[case("", YearMonthError::InvalidFormat("".into()))]
+    #[case("2025/01", YearMonthError::InvalidFormat("2025/01".into()))]
+    #[case(" 2025-01", YearMonthError::InvalidYearFormat(" 2025".into()))]
+    #[case("2025-01-01", YearMonthError::InvalidMonthFormat("01-01".into()))]
+    #[case("2025-256", YearMonthError::InvalidMonthFormat("256".into()))]
+    #[case("2147483648-01", YearMonthError::InvalidYearFormat("2147483648".into()))]
+    fn test_from_str_rejects_malformed_strings(#[case] s: &str, #[case] expected: YearMonthError) {
+        assert_eq!(YearMonth::from_str(s), Err(expected));
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_display {
+    use std::str::FromStr as _;
+
+    use super::*;
+
+    // 文字列に変換した年月を、文字列から元の年月へ復元できることを確認
+    #[rstest::rstest]
+    #[case(MIN_YEAR, 1)]
+    #[case(10, 9)]
+    #[case(2025, 10)]
+    #[case(MAX_YEAR, 12)]
+    fn test_display_round_trips_with_from_str(
+        #[case] year: i32,
+        #[case] month: u8,
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        assert_eq!(YearMonth::from_str(&ym.to_string())?, ym);
+        Ok(())
+    }
+
+    // 年の上限値と2桁の月を、ゼロ埋めせずにそのまま出力することを確認
+    #[test]
+    fn test_display_formats_max_year_month() -> anyhow::Result<()> {
+        assert_eq!(YearMonth::new(MAX_YEAR, 12)?.to_string(), "9999-12");
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_ord {
+    use super::*;
+
+    // 年月を年、月の順に比較し、比較結果が対称であることを確認
+    #[rstest::rstest]
+    #[case((2025, 1), (2025, 2), Ordering::Less)]
+    #[case((2025, 2), (2025, 1), Ordering::Greater)]
+    #[case((2025, 12), (2026, 1), Ordering::Less)]
+    #[case((MAX_YEAR, 12), (MIN_YEAR, 1), Ordering::Greater)]
+    fn test_ord_compares_year_then_month(
+        #[case] (lhs_year, lhs_month): (i32, u8),
+        #[case] (rhs_year, rhs_month): (i32, u8),
+        #[case] expected: Ordering,
+    ) -> anyhow::Result<()> {
+        let lhs = YearMonth::new(lhs_year, lhs_month)?;
+        let rhs = YearMonth::new(rhs_year, rhs_month)?;
+        assert_eq!(lhs.cmp(&rhs), expected, "lhs:{lhs}, rhs:{rhs}");
+        assert_eq!(
+            lhs.partial_cmp(&rhs),
+            Some(expected),
+            "lhs:{lhs}, rhs:{rhs}"
+        );
+        assert_eq!(rhs.cmp(&lhs), expected.reverse(), "lhs:{lhs}, rhs:{rhs}");
+        Ok(())
+    }
+
+    // 並べ替えた年月が時系列の順に並ぶことを確認
+    #[test]
+    fn test_ord_sorts_chronologically() -> anyhow::Result<()> {
+        let mut actual = vec![
+            YearMonth::new(2025, 1)?,
+            YearMonth::new(2024, 12)?,
+            YearMonth::new(2025, 10)?,
+            YearMonth::new(2025, 2)?,
+        ];
+        actual.sort();
+        let expected = vec![
+            YearMonth::new(2024, 12)?,
+            YearMonth::new(2025, 1)?,
+            YearMonth::new(2025, 2)?,
+            YearMonth::new(2025, 10)?,
+        ];
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_error {
+    use super::*;
+
+    // 各エラーが値を含むメッセージを出力することを確認
+    #[rstest::rstest]
+    #[case(YearMonthError::InvalidYear(0), "The year is invalid: 0")]
+    #[case(YearMonthError::InvalidMonth(13), "The month is invalid: 13")]
+    #[case(YearMonthError::InvalidFormat("2025".into()), "The string format is invalid: 2025")]
+    #[case(YearMonthError::InvalidYearFormat("xx".into()), "The string format of year is invalid: xx")]
+    #[case(YearMonthError::InvalidMonthFormat("yy".into()), "The string format of month is invalid: yy")]
+    #[case(
+        YearMonthError::OutOfYearRange(10000),
+        "The year is out of range: 10000"
+    )]
+    #[case(
+        YearMonthError::IteratorError,
+        "The YearMonth specified when constructing an iterator must be greater or equal"
+    )]
+    fn test_error_display_message(#[case] error: YearMonthError, #[case] expected: &str) {
+        assert_eq!(error.to_string(), expected);
+    }
+}

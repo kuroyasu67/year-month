@@ -8,4 +8,5 @@ thiserror = "2.0.11"
 time = { version = "0.3.37", features = ["macros"] }
 
 [dev-dependencies]
+anyhow = "1.0.105"
 rstest = "0.24.0"
