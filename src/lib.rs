@@ -351,7 +351,9 @@ impl YearMonth {
     /// }
     /// ```
     pub fn iter(&self, to: Option<YearMonth>) -> Result<YearMonthIterator> {
-        if to.is_some() && to.unwrap() < *self {
+        if let Some(to) = to
+            && to < *self
+        {
             return Err(Error::ToBeforeFrom);
         }
         let end = to.unwrap_or(Self::MAX);
@@ -465,7 +467,9 @@ impl YearMonth {
     /// }
     pub fn dates_to_year_month(&self, to: Option<YearMonth>) -> Result<DateIterator> {
         // 引数toの年月は、この年月以降の年月でなければならない
-        if to.is_some() && to.unwrap() < *self {
+        if let Some(to) = to
+            && to < *self
+        {
             return Err(Error::ToBeforeFrom);
         }
         let end = match to {
@@ -1119,9 +1123,11 @@ mod test_year_month_dates {
         assert_eq!(dates.len(), expected_len);
         assert_eq!(dates.first(), Some(&ym.first()));
         assert_eq!(dates.last(), Some(&ym.last()));
-        assert!(dates
-            .windows(2)
-            .all(|pair| pair[0].next_day() == Some(pair[1])));
+        assert!(
+            dates
+                .windows(2)
+                .all(|pair| pair[0].next_day() == Some(pair[1]))
+        );
         assert!(dates.iter().all(|&date| ym.contains(date)));
         Ok(())
     }
@@ -1148,9 +1154,11 @@ mod test_year_month_dates_to_year_month {
         assert_eq!(dates.len(), expected_len);
         assert_eq!(dates.first(), Some(&from.first()));
         assert_eq!(dates.last(), Some(&to.last()));
-        assert!(dates
-            .windows(2)
-            .all(|pair| pair[0].next_day() == Some(pair[1])));
+        assert!(
+            dates
+                .windows(2)
+                .all(|pair| pair[0].next_day() == Some(pair[1]))
+        );
         Ok(())
     }
 
