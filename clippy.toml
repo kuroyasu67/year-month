@@ -1,0 +1,2 @@
+# テストでは、unwrap()で失敗をパニックにすることを許可する。
+allow-unwrap-in-tests = true

@@ -1,0 +1,79 @@
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: detect-private-key
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks-docker
+
+  - repo: https://github.com/DavidAnson/markdownlint-cli2
+    rev: v0.24.2
+    hooks:
+      - id: markdownlint-cli2
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint-docker
+
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
+
+  - repo: https://github.com/crate-ci/typos
+    rev: v1.53.0
+    hooks:
+      - id: typos
+        # 誤りを書き換えず、検査のみを行う。
+        args: [--force-exclude]
+
+  - repo: local
+    hooks:
+      - id: cargo-fmt
+        name: cargo fmt
+        entry: cargo fmt --all -- --check
+        language: system
+        # rustfmtの設定のみを変更した場合も、実行する。
+        files: (\.rs|(^|/)\.?rustfmt\.toml)$
+        pass_filenames: false
+
+      - id: taplo-fmt
+        name: taplo fmt
+        entry: taplo fmt --check
+        language: system
+        types: [toml]
+
+      - id: cargo-lock
+        name: check Cargo.lock
+        entry: cargo metadata --locked --format-version 1 --quiet
+        language: system
+        files: ^(.*/)?Cargo\.(toml|lock)$
+        pass_filenames: false
+
+      - id: check-ci-tool-versions
+        name: check CI tool versions
+        entry: scripts/check-ci-tool-versions.sh
+        language: script
+        files: ^(\.github/workflows/.*\.ya?ml|scripts/check-ci-tool-versions\.sh)$
+        pass_filenames: false
+
+      - id: cargo-clippy
+        name: cargo clippy
+        entry: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+        language: system
+        # リンターの設定のみを変更した場合も、実行する。
+        files: (\.rs|(^|/)Cargo\.(toml|lock)|(^|/)\.?clippy\.toml)$
+        pass_filenames: false
+        stages: [pre-push]

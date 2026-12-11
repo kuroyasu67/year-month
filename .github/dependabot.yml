@@ -1,0 +1,78 @@
+version: 2
+
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "00:00"
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 7
+    # versioning-strategyは指定せず、既定のautoとする。
+    # 間接的な依存クレートも更新する。
+    allow:
+      - dependency-type: all
+    groups:
+      # 同時に更新しないとビルドできないクレートの系統は、ここに、汎用のグループより前に記述する。
+      # メジャーバージョンを除く更新を、1つのプルリクエストにまとめる。
+      cargo-minor-and-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+      # メジャーバージョンの更新（0.Y.ZのYの更新を含む）を、別の1つのプルリクエストにまとめる。
+      cargo-major:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [major]
+      # セキュリティ更新を、1つのプルリクエストにまとめる。
+      cargo-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # rust-toolchain.tomlのchannelを更新する。
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "00:00"
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 7
+
+  # GitHub Actionsは、本番環境に配置されないため、月1回確認し、メジャーバージョンの更新も含めて1つのプルリクエストにまとめる。
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+      time: "00:00"
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        applies-to: version-updates
+        patterns: ["*"]
+      github-actions-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # .pre-commit-config.yamlのフックのrevを更新する。
+  # Gitフックは、本番環境に配置されないため、月1回確認し、メジャーバージョンの更新も含めて1つのプルリクエストにまとめる。
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: monthly
+      time: "00:00"
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 7
+    groups:
+      pre-commit:
+        applies-to: version-updates
+        patterns: ["*"]
+      pre-commit-security:
+        applies-to: security-updates
+        patterns: ["*"]

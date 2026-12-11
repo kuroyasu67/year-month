@@ -1,11 +1,47 @@
 [package]
 name = "year-month"
-version = "0.1.0"
-edition = "2021"
+# 初回のリリースまでは"0.0.0"とし、リリースするバージョン更新用プルリクエストで"0.1.0"に上げる。
+version = "0.0.0"
+edition = "2024"
+# letチェーンと、RUSTSEC-2026-0009を修正したtime 0.3.47が、Rust 1.88以降を必要とする。
+rust-version = "1.88"
+description = "A year-month type that does not include a day, with ISO 8601 formatting and fiscal year support"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/kuroyasu67/year-month"
+readme = "README.md"
+keywords = ["year-month", "date", "calendar", "fiscal-year"]
+categories = ["date-and-time"]
+include = ["src/**/*.rs", "README.md", "LICENSE-*"]
 
 [dependencies]
-thiserror = "2.0.11"
-time = { version = "0.3.37", features = ["macros"] }
+serde = { version = "1", default-features = false, optional = true }
+thiserror = "2"
+# 0.3.47より前のバージョンは、RUSTSEC-2026-0009の影響を受ける。
+time = "0.3.47"
 
 [dev-dependencies]
+anyhow = "1.0.105"
 rstest = "0.24.0"
+serde_json = "1.0.157"
+# テストとドキュメントの例で、日付をdate!マクロで記述する。
+time = { version = "0.3.47", features = ["macros"] }
+
+[features]
+serde = ["dep:serde"]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# ドキュメントを日本語で記述するため、英字と日本語が連続する語を識別子と誤認するdoc_markdownを無効にする。
+doc_markdown = "allow"
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+unwrap_used = "warn"
+
+[package.metadata.docs.rs]
+all-features = true
