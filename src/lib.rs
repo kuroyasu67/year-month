@@ -180,6 +180,28 @@ impl YearMonth {
         Self::from_month_index(self.month_index() - i64::from(months))
     }
 
+    /// この年月から指定した年月までの月数を返します。
+    ///
+    /// `other`がこの年月より後の場合は正の値、前の場合は負の値、同じ場合は0を返します。
+    /// 戻り値を[`YearMonth::add_months`]または[`YearMonth::sub_months`]に渡すと、`other`が求まります。
+    /// 両端の年月を含めて数える場合は、戻り値に1を加えます。
+    ///
+    /// ```
+    /// use year_month::YearMonth;
+    /// let from = YearMonth::new(2025, 1).unwrap();
+    /// let to = YearMonth::new(2025, 3).unwrap();
+    /// assert_eq!(from.months_until(to), 2);
+    /// assert_eq!(to.months_until(from), -2);
+    /// assert_eq!(from.months_until(from), 0);
+    /// ```
+    #[must_use]
+    pub fn months_until(&self, other: YearMonth) -> i32 {
+        // 年月は1年1月から9999年12月までに限られ、差の絶対値は119,987以下であるため、
+        // i32への変換は失敗しない
+        i32::try_from(other.month_index() - self.month_index())
+            .expect("difference between valid year months always fits in i32")
+    }
+
     /// 西暦0年1月を0として数えた月数を返します。
     fn month_index(&self) -> i64 {
         i64::from(self.year) * MONTHS_PER_YEAR + i64::from(self.month) - 1
@@ -1344,6 +1366,86 @@ mod test_year_month_sub_months {
     ) -> anyhow::Result<()> {
         let ym = YearMonth::new(year, month)?;
         assert_eq!(ym.add_months(months)?.sub_months(months)?, ym);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_months_until {
+    use super::*;
+
+    // 同じ年月、隣接する年月、年をまたぐ年月および年月の下限と上限の間で、符号付きの月数を返すことを確認
+    #[rstest::rstest]
+    #[case((2025, 1), (2025, 1), 0)]
+    #[case((2025, 1), (2025, 2), 1)]
+    #[case((2025, 2), (2025, 1), -1)]
+    #[case((2024, 12), (2025, 1), 1)]
+    #[case((2025, 1), (2024, 12), -1)]
+    #[case((2025, 1), (2025, 12), 11)]
+    #[case((2025, 1), (2026, 1), 12)]
+    #[case((2025, 1), (2026, 2), 13)]
+    #[case((2025, 12), (2025, 1), -11)]
+    #[case((2026, 1), (2025, 1), -12)]
+    #[case((2026, 2), (2025, 1), -13)]
+    #[case((MIN_YEAR, 1), (MAX_YEAR, 12), 119_987)]
+    #[case((MAX_YEAR, 12), (MIN_YEAR, 1), -119_987)]
+    fn test_months_until_returns_signed_difference(
+        #[case] (from_year, from_month): (i32, u8),
+        #[case] (to_year, to_month): (i32, u8),
+        #[case] expected: i32,
+    ) -> anyhow::Result<()> {
+        let from = YearMonth::new(from_year, from_month)?;
+        let to = YearMonth::new(to_year, to_month)?;
+        assert_eq!(from.months_until(to), expected, "from:{from}, to:{to}");
+        Ok(())
+    }
+
+    // 引数を入れ替えると、符号だけが反転することを確認
+    #[rstest::rstest]
+    #[case((MIN_YEAR, 1), (MAX_YEAR, 12))]
+    #[case((2024, 12), (2025, 1))]
+    #[case((2025, 6), (2025, 6))]
+    fn test_months_until_is_antisymmetric(
+        #[case] (lhs_year, lhs_month): (i32, u8),
+        #[case] (rhs_year, rhs_month): (i32, u8),
+    ) -> anyhow::Result<()> {
+        let lhs = YearMonth::new(lhs_year, lhs_month)?;
+        let rhs = YearMonth::new(rhs_year, rhs_month)?;
+        assert_eq!(lhs.months_until(rhs), -rhs.months_until(lhs));
+        Ok(())
+    }
+
+    // 加算および減算した月数を、そのまま差として返すことを確認
+    #[rstest::rstest]
+    #[case((MIN_YEAR, 1), 0)]
+    #[case((MIN_YEAR, 1), 1)]
+    #[case((MIN_YEAR, 1), 119_987)]
+    #[case((2025, 6), 18)]
+    fn test_months_until_inverts_add_and_sub_months(
+        #[case] (year, month): (i32, u8),
+        #[case] months: u32,
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        let later = ym.add_months(months)?;
+        let expected = i32::try_from(months)?;
+        assert_eq!(ym.months_until(later), expected);
+        assert_eq!(later.months_until(later.sub_months(months)?), -expected);
+        Ok(())
+    }
+
+    // 戻り値に1を加えた値が、イテレーターで走査する年月の数と一致することを確認
+    #[rstest::rstest]
+    #[case((2025, 1), (2025, 1))]
+    #[case((2024, 12), (2025, 1))]
+    #[case((2024, 1), (2025, 12))]
+    fn test_months_until_plus_one_matches_iterator_count(
+        #[case] (from_year, from_month): (i32, u8),
+        #[case] (to_year, to_month): (i32, u8),
+    ) -> anyhow::Result<()> {
+        let from = YearMonth::new(from_year, from_month)?;
+        let to = YearMonth::new(to_year, to_month)?;
+        let count = i32::try_from(from.iter(Some(to))?.count())?;
+        assert_eq!(from.months_until(to) + 1, count);
         Ok(())
     }
 }
