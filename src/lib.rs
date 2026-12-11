@@ -6,7 +6,6 @@
 
 use std::cmp::Ordering;
 
-use time::macros::date;
 use time::{Date, Month};
 
 /// 年月
@@ -56,6 +55,28 @@ pub const MAX_YEAR: i32 = 9999;
 const MONTHS_PER_YEAR: i64 = 12;
 
 impl YearMonth {
+    /// 表現できる最小の年月である1年1月
+    ///
+    /// ```
+    /// use year_month::YearMonth;
+    /// assert_eq!(YearMonth::MIN, YearMonth::new(1, 1).unwrap());
+    /// ```
+    pub const MIN: Self = Self {
+        year: MIN_YEAR,
+        month: 1,
+    };
+
+    /// 表現できる最大の年月である9999年12月
+    ///
+    /// ```
+    /// use year_month::YearMonth;
+    /// assert_eq!(YearMonth::MAX, YearMonth::new(9999, 12).unwrap());
+    /// ```
+    pub const MAX: Self = Self {
+        year: MAX_YEAR,
+        month: 12,
+    };
+
     /// コンストラクタ
     ///
     /// # 引数
@@ -273,13 +294,7 @@ impl YearMonth {
         if to.is_some() && to.unwrap() < *self {
             return Err(Error::IteratorError);
         }
-        let end = match to {
-            Some(ym) => ym,
-            None => YearMonth {
-                year: MAX_YEAR,
-                month: 12,
-            },
-        };
+        let end = to.unwrap_or(Self::MAX);
         Ok(YearMonthIterator::new(*self, end))
     }
 
@@ -395,7 +410,7 @@ impl YearMonth {
         }
         let end = match to {
             Some(to) => to.last(),
-            None => date!(9999 - 12 - 31),
+            None => Self::MAX.last(),
         };
         Ok(DateIterator::new(self.first(), end))
     }
@@ -634,10 +649,8 @@ mod test_year_month_next {
 
     // 年月の上限で次の年月を求めると、範囲外のエラーを返すことを確認
     #[test]
-    fn test_next_rejects_max_year_month() -> anyhow::Result<()> {
-        let ym = YearMonth::new(MAX_YEAR, 12)?;
-        assert_eq!(ym.next(), Err(Error::OutOfYearRange(10000)));
-        Ok(())
+    fn test_next_rejects_max_year_month() {
+        assert_eq!(YearMonth::MAX.next(), Err(Error::OutOfYearRange(10000)));
     }
 }
 
@@ -665,10 +678,8 @@ mod test_year_month_prev {
 
     // 年月の下限で前の年月を求めると、範囲外のエラーを返すことを確認
     #[test]
-    fn test_prev_rejects_min_year_month() -> anyhow::Result<()> {
-        let ym = YearMonth::new(MIN_YEAR, 1)?;
-        assert_eq!(ym.prev(), Err(Error::OutOfYearRange(0)));
-        Ok(())
+    fn test_prev_rejects_min_year_month() {
+        assert_eq!(YearMonth::MIN.prev(), Err(Error::OutOfYearRange(0)));
     }
 
     // 次の年月の前の年月が元の年月に戻ることを確認
@@ -1234,8 +1245,8 @@ mod test_year_month_month_index {
     // 年の範囲外を表す月数を、その年を持つエラーで拒否することを確認
     #[rstest::rstest]
     #[case(-1, -1)]
-    #[case(MONTHS_PER_YEAR - 1, 0)]
-    #[case((i64::from(MAX_YEAR) + 1) * MONTHS_PER_YEAR, 10000)]
+    #[case(YearMonth::MIN.month_index() - 1, 0)]
+    #[case(YearMonth::MAX.month_index() + 1, 10000)]
     fn test_from_month_index_rejects_out_of_range(#[case] index: i64, #[case] expected_year: i32) {
         assert_eq!(
             YearMonth::from_month_index(index),
@@ -1446,6 +1457,55 @@ mod test_year_month_months_until {
         let to = YearMonth::new(to_year, to_month)?;
         let count = i32::try_from(from.iter(Some(to))?.count())?;
         assert_eq!(from.months_until(to) + 1, count);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_min_max {
+    use super::*;
+
+    // 最小の年月と最大の年月が、構築処理で作れる年月の下限と上限に一致することを確認
+    #[test]
+    fn test_min_and_max_match_constructible_bounds() -> anyhow::Result<()> {
+        assert_eq!(YearMonth::MIN, YearMonth::new(MIN_YEAR, 1)?);
+        assert_eq!(YearMonth::MAX, YearMonth::new(MAX_YEAR, 12)?);
+        Ok(())
+    }
+
+    // 最小の年月より前と、最大の年月より後の年月を求められないことを確認
+    #[test]
+    fn test_min_and_max_have_no_outer_neighbors() {
+        assert_eq!(YearMonth::MIN.prev(), Err(Error::OutOfYearRange(0)));
+        assert_eq!(YearMonth::MAX.next(), Err(Error::OutOfYearRange(10000)));
+    }
+
+    // 下限と上限およびその内側の年月が、最小の年月以上かつ最大の年月以下であることを確認
+    #[rstest::rstest]
+    #[case(MIN_YEAR, 1)]
+    #[case(MIN_YEAR, 2)]
+    #[case(2025, 6)]
+    #[case(MAX_YEAR, 11)]
+    #[case(MAX_YEAR, 12)]
+    fn test_min_and_max_bound_every_year_month(
+        #[case] year: i32,
+        #[case] month: u8,
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        assert!(YearMonth::MIN <= ym && ym <= YearMonth::MAX, "ym:{ym}");
+        Ok(())
+    }
+
+    // 終了の年月を指定しないイテレーターが、最大の年月で走査を終えることを確認
+    #[rstest::rstest]
+    #[case(MAX_YEAR, 1)]
+    #[case(MAX_YEAR, 12)]
+    fn test_iter_without_to_ends_at_max(
+        #[case] year: i32,
+        #[case] month: u8,
+    ) -> anyhow::Result<()> {
+        let from = YearMonth::new(year, month)?;
+        assert_eq!(from.iter(None)?.last(), Some(YearMonth::MAX));
         Ok(())
     }
 }
