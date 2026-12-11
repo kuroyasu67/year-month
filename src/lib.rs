@@ -104,6 +104,24 @@ impl YearMonth {
         Ok(Self { year, month })
     }
 
+    /// 年と[`time::Month`]から年月を構築します。
+    ///
+    /// # Errors
+    ///
+    /// 年が[`MIN_YEAR`]から[`MAX_YEAR`]までの範囲外の場合は、[`Error::InvalidYear`]を返します。
+    ///
+    /// ```
+    /// use time::Month;
+    /// use year_month::{self, YearMonth};
+    /// let ym = YearMonth::from_time_month(2025, Month::February).unwrap();
+    /// assert_eq!(ym, YearMonth::new(2025, 2).unwrap());
+    /// let result = YearMonth::from_time_month(0, Month::January);
+    /// assert_eq!(result, Err(year_month::Error::InvalidYear(0)));
+    /// ```
+    pub fn from_time_month(year: i32, month: Month) -> Result<Self> {
+        Self::new(year, u8::from(month))
+    }
+
     /// 年を返します。
     ///
     /// ```
@@ -126,7 +144,15 @@ impl YearMonth {
         self.month
     }
 
-    fn time_month(&self) -> Month {
+    /// 月を[`time::Month`]で返します。
+    ///
+    /// ```
+    /// use time::Month;
+    /// use year_month::YearMonth;
+    /// let ym = YearMonth::new(2025, 2).unwrap();
+    /// assert_eq!(ym.time_month(), Month::February);
+    /// ```
+    pub fn time_month(&self) -> Month {
         // 構築処理が月を1から12に制限しているため、変換は失敗しない
         Month::try_from(self.month).expect("month is always between 1 and 12")
     }
@@ -468,7 +494,7 @@ impl TryFrom<Date> for YearMonth {
     /// assert_eq!(result, Err(year_month::Error::InvalidYear(0)));
     /// ```
     fn try_from(date: Date) -> Result<Self> {
-        Self::new(date.year(), u8::from(date.month()))
+        Self::from_time_month(date.year(), date.month())
     }
 }
 
@@ -1506,6 +1532,79 @@ mod test_year_month_min_max {
     ) -> anyhow::Result<()> {
         let from = YearMonth::new(year, month)?;
         assert_eq!(from.iter(None)?.last(), Some(YearMonth::MAX));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_from_time_month {
+    use super::*;
+
+    // 年の下限、上限およびその内側の値と、最初と最後の月から年月を構築できることを確認
+    #[rstest::rstest]
+    #[case(MIN_YEAR, Month::January, 1)]
+    #[case(MIN_YEAR, Month::December, 12)]
+    #[case(2025, Month::February, 2)]
+    #[case(MAX_YEAR, Month::January, 1)]
+    #[case(MAX_YEAR, Month::December, 12)]
+    fn test_from_time_month_accepts_valid_year(
+        #[case] year: i32,
+        #[case] month: Month,
+        #[case] expected_month: u8,
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::from_time_month(year, month)?;
+        assert_eq!(ym, YearMonth::new(year, expected_month)?);
+        Ok(())
+    }
+
+    // 年の下限と上限のすぐ外側および型の極値で、範囲外の年を拒否することを確認
+    #[rstest::rstest]
+    #[case(i32::MIN)]
+    #[case(MIN_YEAR - 1)]
+    #[case(MAX_YEAR + 1)]
+    #[case(i32::MAX)]
+    fn test_from_time_month_rejects_invalid_year(#[case] year: i32) {
+        assert_eq!(
+            YearMonth::from_time_month(year, Month::January),
+            Err(Error::InvalidYear(year))
+        );
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_time_month {
+    use super::*;
+
+    // 1月から12月までの各月を、対応するtime::Monthで返すことを確認
+    #[rstest::rstest]
+    #[case(1, Month::January)]
+    #[case(2, Month::February)]
+    #[case(3, Month::March)]
+    #[case(4, Month::April)]
+    #[case(5, Month::May)]
+    #[case(6, Month::June)]
+    #[case(7, Month::July)]
+    #[case(8, Month::August)]
+    #[case(9, Month::September)]
+    #[case(10, Month::October)]
+    #[case(11, Month::November)]
+    #[case(12, Month::December)]
+    fn test_time_month_returns_corresponding_month(
+        #[case] month: u8,
+        #[case] expected: Month,
+    ) -> anyhow::Result<()> {
+        assert_eq!(YearMonth::new(2025, month)?.time_month(), expected);
+        Ok(())
+    }
+
+    // time::Monthで返した月から、元の年月を構築し直せることを確認
+    #[rstest::rstest]
+    #[case(YearMonth::MIN)]
+    #[case(YearMonth::MAX)]
+    fn test_time_month_round_trips_with_from_time_month(
+        #[case] ym: YearMonth,
+    ) -> anyhow::Result<()> {
+        assert_eq!(YearMonth::from_time_month(ym.year(), ym.time_month())?, ym);
         Ok(())
     }
 }
