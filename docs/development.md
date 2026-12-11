@@ -13,8 +13,6 @@
 
 - 開発とCIで使うツールチェーンは、`rust-toolchain.toml`の`channel`で固定する。
 - MSRVは、`Cargo.toml`の`rust-version`に記述し、ビルドできる最も古いバージョンとする。
-  現在のMSRVは1.88である。
-  `let`チェーンと、RUSTSEC-2026-0009を修正した`time` 0.3.47以降が、Rust 1.88を必要とするためである。
 - CIの`msrv`ジョブが、MSRVのツールチェーンでビルドできることを確かめる。
 
 ## リンターの設定
