@@ -26,22 +26,48 @@ pub struct YearMonth {
 }
 
 /// 年月操作エラー
+///
+/// 将来エラーの種類を追加できるように、`#[non_exhaustive]`を付けています。
+/// クレートの外でこのエラーを`match`する場合は、ワイルドカードの腕が必要です。
+/// 次の例は、すべての種類を列挙してもワイルドカードの腕がないため、コンパイルできません。
+///
+/// ```compile_fail
+/// fn describe(error: year_month::Error) -> &'static str {
+///     match error {
+///         year_month::Error::InvalidYear(_) => "year",
+///         year_month::Error::InvalidMonth(_) => "month",
+///         year_month::Error::InvalidFormat(_) => "format",
+///         year_month::Error::InvalidYearFormat(_) => "year format",
+///         year_month::Error::InvalidMonthFormat(_) => "month format",
+///         year_month::Error::OutOfYearRange(_) => "out of range",
+///         year_month::Error::ToBeforeFrom => "to before from",
+///     }
+/// }
+/// ```
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
+#[non_exhaustive]
 pub enum Error {
-    #[error("The year is invalid: {0}")]
+    /// 年が[`MIN_YEAR`]から[`MAX_YEAR`]までの範囲外である。
+    #[error("the year is invalid: {0}")]
     InvalidYear(i32),
-    #[error("The month is invalid: {0}")]
+    /// 月が1から12までの範囲外である。
+    #[error("the month is invalid: {0}")]
     InvalidMonth(u8),
-    #[error("The string format is invalid: {0}")]
+    /// 文字列が年と月をハイフンでつないだ形式でない。
+    #[error("the string format is invalid: {0}")]
     InvalidFormat(String),
-    #[error("The string format of year is invalid: {0}")]
+    /// 文字列の年の部分を数値に変換できない。
+    #[error("the string format of year is invalid: {0}")]
     InvalidYearFormat(String),
-    #[error("The string format of month is invalid: {0}")]
+    /// 文字列の月の部分を数値に変換できない。
+    #[error("the string format of month is invalid: {0}")]
     InvalidMonthFormat(String),
-    #[error("The year is out of range: {0}")]
+    /// 計算した年月の年が範囲外である。
+    #[error("the year is out of range: {0}")]
     OutOfYearRange(i32),
-    #[error("The YearMonth specified when constructing an iterator must be greater or equal")]
-    IteratorError,
+    /// 走査の終了の年月が、開始の年月より前である。
+    #[error("the end year-month is before the start year-month")]
+    ToBeforeFrom,
 }
 
 /// 年月操作結果
@@ -319,7 +345,7 @@ impl YearMonth {
     /// ```
     pub fn iter(&self, to: Option<YearMonth>) -> Result<YearMonthIterator> {
         if to.is_some() && to.unwrap() < *self {
-            return Err(Error::IteratorError);
+            return Err(Error::ToBeforeFrom);
         }
         let end = to.unwrap_or(Self::MAX);
         Ok(YearMonthIterator::new(*self, end))
@@ -433,7 +459,7 @@ impl YearMonth {
     pub fn dates_to_year_month(&self, to: Option<YearMonth>) -> Result<DateIterator> {
         // 引数toの年月は、この年月以降の年月でなければならない
         if to.is_some() && to.unwrap() < *self {
-            return Err(Error::IteratorError);
+            return Err(Error::ToBeforeFrom);
         }
         let end = match to {
             Some(to) => to.last(),
@@ -914,7 +940,7 @@ mod test_year_month_iter {
     ) -> anyhow::Result<()> {
         let from = YearMonth::new(from_year, from_month)?;
         let to = YearMonth::new(to_year, to_month)?;
-        assert!(matches!(from.iter(Some(to)), Err(Error::IteratorError)));
+        assert!(matches!(from.iter(Some(to)), Err(Error::ToBeforeFrom)));
         Ok(())
     }
 }
@@ -1094,7 +1120,7 @@ mod test_year_month_dates_to_year_month {
         let to = YearMonth::new(to_year, to_month)?;
         assert!(matches!(
             from.dates_to_year_month(Some(to)),
-            Err(Error::IteratorError)
+            Err(Error::ToBeforeFrom)
         ));
         Ok(())
     }
@@ -1243,15 +1269,15 @@ mod test_year_month_error {
 
     // 各エラーが値を含むメッセージを出力することを確認
     #[rstest::rstest]
-    #[case(Error::InvalidYear(0), "The year is invalid: 0")]
-    #[case(Error::InvalidMonth(13), "The month is invalid: 13")]
-    #[case(Error::InvalidFormat("2025".into()), "The string format is invalid: 2025")]
-    #[case(Error::InvalidYearFormat("xx".into()), "The string format of year is invalid: xx")]
-    #[case(Error::InvalidMonthFormat("yy".into()), "The string format of month is invalid: yy")]
-    #[case(Error::OutOfYearRange(10000), "The year is out of range: 10000")]
+    #[case(Error::InvalidYear(0), "the year is invalid: 0")]
+    #[case(Error::InvalidMonth(13), "the month is invalid: 13")]
+    #[case(Error::InvalidFormat("2025".into()), "the string format is invalid: 2025")]
+    #[case(Error::InvalidYearFormat("xx".into()), "the string format of year is invalid: xx")]
+    #[case(Error::InvalidMonthFormat("yy".into()), "the string format of month is invalid: yy")]
+    #[case(Error::OutOfYearRange(10000), "the year is out of range: 10000")]
     #[case(
-        Error::IteratorError,
-        "The YearMonth specified when constructing an iterator must be greater or equal"
+        Error::ToBeforeFrom,
+        "the end year-month is before the start year-month"
     )]
     fn test_error_display_message(#[case] error: Error, #[case] expected: &str) {
         assert_eq!(error.to_string(), expected);
