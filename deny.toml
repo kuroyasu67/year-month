@@ -34,13 +34,6 @@ multiple-versions = "warn"
 wildcards = "deny"
 # ワークスペースの中のクレートへの、バージョンを記述しないパスの依存は許可する。
 allow-wildcard-paths = true
-# 特定の実装を使わないことを決めたリポジトリでは、使用を禁止するクレートを加える。
-# deny = [
-#   # TLSにrustlsのみを使う。
-#   { crate = "openssl" },
-#   { crate = "openssl-sys" },
-#   { crate = "native-tls" },
-# ]
 
 [sources]
 unknown-registry = "deny"

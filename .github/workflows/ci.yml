@@ -90,7 +90,6 @@ jobs:
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
-  # ライブラリのみ。
   docs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -161,7 +160,6 @@ jobs:
           tool: cargo-machete@0.10.1
       - run: cargo machete
 
-  # クレートを公開するライブラリのみ。
   semver-checks:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -196,7 +194,6 @@ jobs:
           BASELINE: ${{ steps.baseline.outputs.tag }}
         run: cargo semver-checks --workspace --baseline-rev "$BASELINE"
 
-  # フィーチャーを持つライブラリのみ。
   # 組み合わせごとにビルドの結果が異なり、cacheジョブで作ったキャッシュを使えないため、Swatinem/rust-cacheを使わない。
   features:
     needs: changes
@@ -213,7 +210,6 @@ jobs:
           tool: cargo-hack@0.6.47
       - run: cargo hack check --workspace --feature-powerset --lib --locked
 
-  # ライブラリのみ。
   # 他のジョブと異なるツールチェーンを使い、cacheジョブで作ったキャッシュを使えないため、Swatinem/rust-cacheを使わない。
   msrv:
     needs: changes
