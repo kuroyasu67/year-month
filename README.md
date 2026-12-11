@@ -1,0 +1,54 @@
+# year-month
+
+`year-month`は、日付を含まない「年月」を扱うRustのライブラリです。
+年月の計算、日付との変換および年月や日付の走査をまとめて提供します。
+日付の計算には[time](https://crates.io/crates/time)クレートを使います。
+
+扱える年月は、1年1月から9999年12月までです。
+範囲外の年月は作れないため、`YearMonth`型の値は常に有効な年月を表します。
+
+## できること
+
+- 年月の構築と変換: 年と月の数値、`time::Month`、`time::Date`およびISO 8601の`YYYY-MM`形式の文字列から年月を作ります。
+  文字列への変換も`YYYY-MM`形式です。
+- 年月の計算: 月数の加算と減算、2つの年月の間の月数、年月の日数、最初と最後の日付を求めます。
+- 走査: 年月を1か月ずつ、または日付を1日ずつ走査するイテレーターを返します。逆順にも走査できます。
+- 年度: 4月に始まり翌年の3月に終わる年度について、年月が属する年度、年度の最初と最後の年月および年度の12か月を求めます。
+
+範囲外の年月になる計算は、`panic`せずにエラーを返します。
+
+## フィーチャー
+
+- `serde`フィーチャーを有効にすると、`YearMonth`を`"2025-02"`の形の文字列としてシリアライズおよびデシリアライズできます。
+
+## 使用例
+
+```rust
+use std::str::FromStr as _;
+
+use year_month::YearMonth;
+
+fn main() -> Result<(), year_month::Error> {
+    let ym = YearMonth::from_str("2025-11")?;
+
+    // 3か月後の年月を求める
+    assert_eq!(ym.add_months(3)?.to_string(), "2026-02");
+
+    // 年月が属する年度を求める
+    assert_eq!(YearMonth::new(2026, 1)?.fiscal_year(), 2025);
+
+    // 2025年11月から2026年1月までを走査する
+    let months: Vec<String> = ym
+        .iter(Some(YearMonth::new(2026, 1)?))?
+        .map(|ym| ym.to_string())
+        .collect();
+    assert_eq!(months, ["2025-11", "2025-12", "2026-01"]);
+
+    // 年月の日数と最後の日付を求める
+    let february = YearMonth::new(2024, 2)?;
+    assert_eq!(february.number_of_days(), 29);
+    assert_eq!(february.last().to_string(), "2024-02-29");
+
+    Ok(())
+}
+```
