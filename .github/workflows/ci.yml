@@ -1,0 +1,259 @@
+# year-monthはcrates.ioに公開するライブラリであり、統合テストとコンテナを持たない。
+# したがって、標準のCIワークフローの例から、integration-testsとhadolintのジョブを削除した。
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.detect.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # プルリクエストでは、マージ先とのマージコミットを取得する。
+          # マージコミットの第1親は、マージ先ブランチのコミットである。
+          fetch-depth: 2
+      - id: detect
+        run: |
+          code=$(git diff --name-only HEAD^1 HEAD \
+            | grep -v -E '(\.md$|^\.editorconfig$|^\.markdownlint-cli2\.(yaml|jsonc)$|^LICENSE-)' \
+            | head -n 1)
+          echo "code=$([ -n "$code" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  secrets:
+    # 変更したファイルの判定にかかわらず、すべてのプルリクエストで実行する。
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # .pre-commit-config.yamlのgitleaksのフックを実行し、フックと同じバージョンのgitleaksを使う。
+      # gitleaksのフックは、ランナーに導入済みのGoでビルドする。
+      - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
+        with:
+          prek-version: 0.6.0
+          extra-args: gitleaks --all-files
+
+  hooks:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # シークレット検出は、secretsジョブで実行する。
+      SKIP: gitleaks
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # cargo fmtのフックが、rust-toolchain.tomlのツールチェーンを使う。
+      - run: rustup toolchain install
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: taplo@0.10.0
+      # actionlintとgitleaksのフックは、ランナーに導入済みのGoでビルドする。
+      - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
+        with:
+          prek-version: 0.6.0
+          extra-args: --all-files
+
+  clippy:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: build
+          # mainブランチへのpush（cache.ymlのcacheジョブ）でのみ、キャッシュを保存する。
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+
+  # ライブラリのみ。
+  docs:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: build
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      # RUSTDOCFLAGSは、cargo docのみが使い、他のジョブのビルドのキャッシュに影響しない。
+      - run: cargo doc --workspace --no-deps --all-features --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  unit-tests:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: build
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-nextest@0.9.152
+      - run: cargo nextest run --workspace --all-features --locked
+      - run: cargo test --workspace --doc --all-features --locked
+
+  deny:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # cargo-denyが実行するcargo metadataが、rust-toolchain.tomlのツールチェーンを使う。
+      - run: rustup toolchain install
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-deny@0.22.3
+      - run: cargo deny --locked check
+
+  machete:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # cargo-macheteはビルドしないため、ツールチェーンとキャッシュを必要としない。
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-machete@0.10.1
+      - run: cargo machete
+
+  # クレートを公開するライブラリのみ。
+  semver-checks:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # 最後にリリースしたバージョンのタグと比べるため、すべての履歴とタグを取得する。
+          fetch-depth: 0
+      - run: rustup toolchain install
+      # バージョン更新用プルリクエストかを判定し、比べるバージョンのタグを求める。
+      # HEAD^1は、GitHubがマージコミットを作成した時点の、マージ先（mainブランチ）のコミットである。
+      - id: baseline
+        run: |
+          tag="$(git describe --tags --abbrev=0 --match 'v*.*.*' HEAD^1 2>/dev/null || true)"
+          version="$(cargo metadata --no-deps --format-version 1 --locked \
+            | jq -r '.packages[] | select(.name == "year-month") | .version')"
+          if [ -z "${tag}" ] || [ "v${version}" = "${tag}" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.baseline.outputs.run == 'true'
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-semver-checks@0.52.0
+      - if: steps.baseline.outputs.run == 'true'
+        env:
+          BASELINE: ${{ steps.baseline.outputs.tag }}
+        run: cargo semver-checks --workspace --baseline-rev "$BASELINE"
+
+  # フィーチャーを持つライブラリのみ。
+  # 組み合わせごとにビルドの結果が異なり、cacheジョブで作ったキャッシュを使えないため、Swatinem/rust-cacheを使わない。
+  features:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-hack@0.6.47
+      - run: cargo hack check --workspace --feature-powerset --lib --locked
+
+  # ライブラリのみ。
+  # 他のジョブと異なるツールチェーンを使い、cacheジョブで作ったキャッシュを使えないため、Swatinem/rust-cacheを使わない。
+  msrv:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # cargo metadataで、Cargo.tomlのrust-versionを読み出すため。
+      - run: rustup toolchain install
+      - name: Install the MSRV toolchain
+        run: |
+          msrv=$(cargo metadata --no-deps --format-version 1 --locked \
+            | jq -r '[.packages[].rust_version] | map(select(. != null)) | first')
+          test -n "${msrv}" && test "${msrv}" != null
+          rustup toolchain install "${msrv}" --profile minimal
+          echo "MSRV=${msrv}" >> "${GITHUB_ENV}"
+      - run: cargo "+${MSRV}" check --workspace --lib --all-features --locked
+      - run: cargo "+${MSRV}" check --workspace --lib --locked
+
+  result:
+    name: CI result
+    # すべてのジョブを列挙する。ジョブを追加または削除したときは、needsも変更する。
+    needs: [changes, secrets, hooks, clippy, docs, unit-tests, deny, machete, semver-checks, features, msrv]
+    # 取り消された実行では報告せず、新しい実行の結果を待つ。
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # changesジョブが成功し、ほかのジョブが成功したか、変更なしを理由に省略されたことを確認する。
+      - name: Check the results of the jobs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e '
+            .changes.result == "success"
+            and ([to_entries[] | select(.key != "changes") | .value.result]
+                 | all(. == "success" or . == "skipped"))
+          ' > /dev/null

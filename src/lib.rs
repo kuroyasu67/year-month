@@ -203,6 +203,10 @@ impl YearMonth {
 
     /// 月を[`time::Month`]で返します。
     ///
+    /// # Panics
+    ///
+    /// パニックしません。構築処理が年と月を有効な範囲に制限しているため、内部の変換は失敗しません。
+    ///
     /// ```
     /// use time::Month;
     /// use year_month::YearMonth;
@@ -385,7 +389,7 @@ impl YearMonth {
     /// 年度の最初の月である4月から、この年月までの月数を返します。
     ///
     /// 4月なら0、翌年の3月なら11を返します。
-    fn months_since_fiscal_year_start(&self) -> u32 {
+    fn months_since_fiscal_year_start(self) -> u32 {
         u32::from((self.month + MONTHS_PER_YEAR - FISCAL_YEAR_START_MONTH) % MONTHS_PER_YEAR)
     }
 
@@ -394,6 +398,10 @@ impl YearMonth {
     /// `other`がこの年月より後の場合は正の値、前の場合は負の値、同じ場合は0を返します。
     /// 戻り値を[`YearMonth::add_months`]または[`YearMonth::sub_months`]に渡すと、`other`が求まります。
     /// 両端の年月を含めて数える場合は、戻り値に1を加えます。
+    ///
+    /// # Panics
+    ///
+    /// パニックしません。構築処理が年と月を有効な範囲に制限しているため、内部の変換は失敗しません。
     ///
     /// ```
     /// use year_month::YearMonth;
@@ -414,7 +422,7 @@ impl YearMonth {
     }
 
     /// 西暦0年1月を0として数えた月数を返します。
-    fn month_index(&self) -> i64 {
+    fn month_index(self) -> i64 {
         i64::from(self.year) * i64::from(MONTHS_PER_YEAR) + i64::from(self.month) - 1
     }
 
@@ -480,6 +488,10 @@ impl YearMonth {
     /// assert!(matches!(result, Err(year_month::Error::ToBeforeFrom)));
     /// # Ok::<(), year_month::Error>(())
     /// ```
+    #[expect(
+        clippy::iter_not_returning_iterator,
+        reason = "公開済みのAPIの名前であり、改名は別の変更で判断するため"
+    )]
     pub fn iter(&self, to: Option<YearMonth>) -> Result<YearMonthIterator> {
         if let Some(to) = to
             && to < *self
@@ -491,6 +503,10 @@ impl YearMonth {
     }
 
     /// 年月の最初の日付を返します。
+    ///
+    /// # Panics
+    ///
+    /// パニックしません。構築処理が年と月を有効な範囲に制限しているため、内部の変換は失敗しません。
     ///
     /// ```
     /// use time::macros::date;
@@ -508,6 +524,10 @@ impl YearMonth {
     }
 
     /// 年月の最後の日付を返します。
+    ///
+    /// # Panics
+    ///
+    /// パニックしません。構築処理が年と月を有効な範囲に制限しているため、内部の変換は失敗しません。
     ///
     /// ```
     /// use time::macros::date;

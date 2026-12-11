@@ -1,0 +1,50 @@
+[graph]
+# 他のジョブと同じく、すべてのフィーチャーで有効になる依存クレートを検査する。
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+# 例外とする勧告。理由と、例外を外す条件を記述し、条件を満たしたら削除する。
+ignore = [
+  # { id = "RUSTSEC-XXXX-XXXX", reason = "<理由と、例外を外す条件>" },
+]
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+# 組織で利用を認めたライセンスのみとする。
+allow = [
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "MIT",
+  "Unicode-3.0",
+  "Zlib",
+]
+
+[licenses.private]
+# 公開しないクレート（publish = false）は、ライセンスの検査の対象外とする。
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# ワークスペースの中のクレートへの、バージョンを記述しないパスの依存は許可する。
+allow-wildcard-paths = true
+# 特定の実装を使わないことを決めたリポジトリでは、使用を禁止するクレートを加える。
+# deny = [
+#   # TLSにrustlsのみを使う。
+#   { crate = "openssl" },
+#   { crate = "openssl-sys" },
+#   { crate = "native-tls" },
+# ]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# Gitのリポジトリから取得する依存を使う場合は、リポジトリのURLを加え、Cargo.tomlではrevでコミットのハッシュを指定する。
+allow-git = []

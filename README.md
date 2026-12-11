@@ -52,3 +52,11 @@ fn main() -> Result<(), year_month::Error> {
     Ok(())
 }
 ```
+
+## ライセンス
+
+`year-month`は、[MIT License](LICENSE-MIT)または[Apache License 2.0](LICENSE-APACHE)のどちらかを選んで利用できます。
+
+## 開発
+
+開発に使うツールと手順は、[開発の手引き](docs/development.md)を参照してください。
