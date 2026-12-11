@@ -1,9 +1,7 @@
 [package]
 name = "year-month"
-# 初回のリリースまでは"0.0.0"とし、リリースするバージョン更新用プルリクエストで"0.1.0"に上げる。
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
-# letチェーンと、RUSTSEC-2026-0009を修正したtime 0.3.47が、Rust 1.88以降を必要とする。
 rust-version = "1.88"
 description = "A year-month type that does not include a day, with ISO 8601 formatting and fiscal year support"
 license = "MIT OR Apache-2.0"
@@ -16,14 +14,12 @@ include = ["src/**/*.rs", "README.md", "LICENSE-*"]
 [dependencies]
 serde = { version = "1", default-features = false, optional = true }
 thiserror = "2"
-# 0.3.47より前のバージョンは、RUSTSEC-2026-0009の影響を受ける。
 time = "0.3.47"
 
 [dev-dependencies]
 anyhow = "1.0.105"
 rstest = "0.29.1"
 serde_json = "1.0.157"
-# テストとドキュメントの例で、日付をdate!マクロで記述する。
 time = { version = "0.3.47", features = ["macros"] }
 
 [features]
