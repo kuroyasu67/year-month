@@ -45,11 +45,10 @@ jobs:
         with:
           persist-credentials: false
       # .pre-commit-config.yamlのgitleaksのフックを実行し、フックと同じバージョンのgitleaksを使う。
-      # gitleaksのフックは、ランナーに導入済みのGoでビルドする。
       - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
         with:
           prek-version: 0.6.0
-          extra-args: gitleaks --all-files
+          extra-args: gitleaks-docker --all-files
 
   hooks:
     needs: changes
@@ -58,7 +57,7 @@ jobs:
     timeout-minutes: 15
     env:
       # シークレット検出は、secretsジョブで実行する。
-      SKIP: gitleaks
+      SKIP: gitleaks-docker
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,7 +67,7 @@ jobs:
       - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: taplo@0.10.0
-      # actionlintとgitleaksのフックは、ランナーに導入済みのGoでビルドする。
+      # actionlintのフックは、ランナーに導入済みのDockerで実行する。
       - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
         with:
           prek-version: 0.6.0

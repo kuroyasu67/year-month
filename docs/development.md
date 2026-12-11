@@ -44,14 +44,9 @@
 
 ## Gitフック
 
-ソフトウェア開発標準は、`gitleaks`と`actionlint`を、Dockerのイメージで実行するフック（`gitleaks-docker`と`actionlint-docker`）で実行する。
-一方、本リポジトリの開発者は、Dockerを使わない。
-したがって、本リポジトリでは、`prek`がソースコードからビルドするフック（`gitleaks`と`actionlint`）を使う。
-
-- `prek`は、Goのツールチェーンを必要に応じて導入し、フックをビルドする。
-  したがって、開発者は`gitleaks`、`actionlint`およびGoを導入しなくてよい。
-- 使うバージョンは、Dockerのイメージで実行するフックと同じく、`.pre-commit-config.yaml`の`rev`で決まる。
-  したがって、開発者の環境とCIで同じバージョンを使え、Dependabotで更新できる。
+`gitleaks`と`actionlint`のフックは、ソフトウェア開発標準のとおり、コンテナのイメージで実行する（`gitleaks-docker`と`actionlint-docker`）。
+したがって、開発者の環境には、`docker`コマンドが必要である。
+Podmanを使う場合は、Podmanが提供するDocker互換の`docker`コマンドを導入する。
 
 ## よく使うコマンド
 
