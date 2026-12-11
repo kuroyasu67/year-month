@@ -52,6 +52,9 @@ pub const MIN_YEAR: i32 = 1;
 /// 年の最大値
 pub const MAX_YEAR: i32 = 9999;
 
+/// 1年の月数
+const MONTHS_PER_YEAR: i64 = 12;
+
 impl YearMonth {
     /// コンストラクタ
     ///
@@ -109,9 +112,11 @@ impl YearMonth {
 
     /// 次の年月を返します。
     ///
-    /// # 戻り値
+    /// [`YearMonth::add_months`]に1を渡した場合と同じ結果を返します。
     ///
-    /// 次の年月
+    /// # Errors
+    ///
+    /// 9999年12月の次の年月を求めた場合は、[`Error::OutOfYearRange`]を返します。
     ///
     /// ```
     /// use year_month::{self, YearMonth};
@@ -120,23 +125,16 @@ impl YearMonth {
     /// assert_eq!(YearMonth::new(9999, 12).unwrap().next().err().unwrap(), year_month::Error::OutOfYearRange(10000));
     /// ```
     pub fn next(&self) -> Result<Self> {
-        let mut year = self.year;
-        let mut month = self.month + 1;
-        if month == 13 {
-            month = 1;
-            year += 1;
-        }
-        match MAX_YEAR < year {
-            true => Err(Error::OutOfYearRange(year)),
-            false => Ok(Self { year, month }),
-        }
+        self.add_months(1)
     }
 
     /// 前の年月を返します。
     ///
-    /// # 戻り値
+    /// [`YearMonth::sub_months`]に1を渡した場合と同じ結果を返します。
     ///
-    /// 前の年月
+    /// # Errors
+    ///
+    /// 1年1月の前の年月を求めた場合は、[`Error::OutOfYearRange`]を返します。
     ///
     /// ```
     /// use year_month::{self, YearMonth};
@@ -145,16 +143,63 @@ impl YearMonth {
     /// assert_eq!(YearMonth::new(1, 1).unwrap().prev().err().unwrap(), year_month::Error::OutOfYearRange(0));
     /// ```
     pub fn prev(&self) -> Result<Self> {
-        let mut year = self.year;
-        let mut month = self.month - 1;
-        if month == 0 {
-            month = 12;
-            year -= 1;
+        self.sub_months(1)
+    }
+
+    /// 指定した月数だけ後の年月を返します。
+    ///
+    /// # Errors
+    ///
+    /// 結果が9999年12月より後になる場合は、結果の年を持つ[`Error::OutOfYearRange`]を返します。
+    ///
+    /// ```
+    /// use year_month::{self, YearMonth};
+    /// let ym = YearMonth::new(2025, 11).unwrap();
+    /// assert_eq!(ym.add_months(3), YearMonth::new(2026, 2));
+    /// let ym = YearMonth::new(9999, 12).unwrap();
+    /// assert_eq!(ym.add_months(1), Err(year_month::Error::OutOfYearRange(10000)));
+    /// ```
+    pub fn add_months(&self, months: u32) -> Result<Self> {
+        Self::from_month_index(self.month_index() + i64::from(months))
+    }
+
+    /// 指定した月数だけ前の年月を返します。
+    ///
+    /// # Errors
+    ///
+    /// 結果が1年1月より前になる場合は、結果の年を持つ[`Error::OutOfYearRange`]を返します。
+    ///
+    /// ```
+    /// use year_month::{self, YearMonth};
+    /// let ym = YearMonth::new(2025, 2).unwrap();
+    /// assert_eq!(ym.sub_months(3), YearMonth::new(2024, 11));
+    /// let ym = YearMonth::new(1, 1).unwrap();
+    /// assert_eq!(ym.sub_months(1), Err(year_month::Error::OutOfYearRange(0)));
+    /// ```
+    pub fn sub_months(&self, months: u32) -> Result<Self> {
+        Self::from_month_index(self.month_index() - i64::from(months))
+    }
+
+    /// 西暦0年1月を0として数えた月数を返します。
+    fn month_index(&self) -> i64 {
+        i64::from(self.year) * MONTHS_PER_YEAR + i64::from(self.month) - 1
+    }
+
+    /// 西暦0年1月を0として数えた月数から年月を構築します。
+    ///
+    /// 年が範囲外の場合は、その年を持つ[`Error::OutOfYearRange`]を返します。
+    fn from_month_index(index: i64) -> Result<Self> {
+        // 月数は年月の月数にu32の値を加算または減算したものであり、
+        // 年の絶対値は約3.6億に収まるため、i32への変換は失敗しない
+        let year = i32::try_from(index.div_euclid(MONTHS_PER_YEAR))
+            .expect("year derived from month index always fits in i32");
+        // 剰余は0から11であるため、u8への変換は失敗しない
+        let month = u8::try_from(index.rem_euclid(MONTHS_PER_YEAR) + 1)
+            .expect("month derived from month index is always between 1 and 12");
+        if !(MIN_YEAR..=MAX_YEAR).contains(&year) {
+            return Err(Error::OutOfYearRange(year));
         }
-        match year < MIN_YEAR {
-            true => Err(Error::OutOfYearRange(year)),
-            false => Ok(Self { year, month }),
-        }
+        Ok(Self { year, month })
     }
 
     /// 年月の日付の数を返します。
@@ -1144,6 +1189,161 @@ mod test_year_month_try_from_date {
         let ym = YearMonth::new(year, month)?;
         assert_eq!(YearMonth::try_from(ym.first())?, ym);
         assert_eq!(YearMonth::try_from(ym.last())?, ym);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_month_index {
+    use super::*;
+
+    // 月数への変換と月数からの復元が、年の下限と上限および年の境目で元の年月に戻ることを確認
+    #[rstest::rstest]
+    #[case(MIN_YEAR, 1)]
+    #[case(2024, 12)]
+    #[case(2025, 1)]
+    #[case(MAX_YEAR, 12)]
+    fn test_month_index_round_trips(#[case] year: i32, #[case] month: u8) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        assert_eq!(YearMonth::from_month_index(ym.month_index()), Ok(ym));
+        Ok(())
+    }
+
+    // 年の範囲外を表す月数を、その年を持つエラーで拒否することを確認
+    #[rstest::rstest]
+    #[case(-1, -1)]
+    #[case(MONTHS_PER_YEAR - 1, 0)]
+    #[case((i64::from(MAX_YEAR) + 1) * MONTHS_PER_YEAR, 10000)]
+    fn test_from_month_index_rejects_out_of_range(#[case] index: i64, #[case] expected_year: i32) {
+        assert_eq!(
+            YearMonth::from_month_index(index),
+            Err(Error::OutOfYearRange(expected_year))
+        );
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_add_months {
+    use super::*;
+
+    // 0か月、年をまたがない場合、年をまたぐ場合および上限までの加算で、後の年月を返すことを確認
+    #[rstest::rstest]
+    #[case((2025, 1), 0, (2025, 1))]
+    #[case((2025, 1), 1, (2025, 2))]
+    #[case((2025, 11), 1, (2025, 12))]
+    #[case((2025, 12), 1, (2026, 1))]
+    #[case((2025, 1), 11, (2025, 12))]
+    #[case((2025, 1), 12, (2026, 1))]
+    #[case((2025, 1), 13, (2026, 2))]
+    #[case((MAX_YEAR, 11), 1, (MAX_YEAR, 12))]
+    #[case((MIN_YEAR, 1), 119_987, (MAX_YEAR, 12))]
+    fn test_add_months_returns_later_year_month(
+        #[case] (year, month): (i32, u8),
+        #[case] months: u32,
+        #[case] (expected_year, expected_month): (i32, u8),
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        let expected = YearMonth::new(expected_year, expected_month)?;
+        assert_eq!(ym.add_months(months)?, expected, "ym:{ym}, months:{months}");
+        Ok(())
+    }
+
+    // 結果が9999年12月より後になる加算で、結果の年を持つエラーを返すことを確認
+    #[rstest::rstest]
+    #[case((MAX_YEAR, 12), 1, 10000)]
+    #[case((MAX_YEAR, 11), 2, 10000)]
+    #[case((MIN_YEAR, 1), 119_988, 10000)]
+    #[case((MIN_YEAR, 1), u32::MAX, 357_913_942)]
+    fn test_add_months_rejects_after_max(
+        #[case] (year, month): (i32, u8),
+        #[case] months: u32,
+        #[case] expected_year: i32,
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        assert_eq!(
+            ym.add_months(months),
+            Err(Error::OutOfYearRange(expected_year)),
+            "ym:{ym}, months:{months}"
+        );
+        Ok(())
+    }
+
+    // 2回に分けた加算が、月数の合計を1回で加算した結果と一致することを確認
+    #[rstest::rstest]
+    #[case(5, 7)]
+    #[case(11, 13)]
+    #[case(0, 24)]
+    fn test_add_months_is_associative(
+        #[case] first: u32,
+        #[case] second: u32,
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(2025, 6)?;
+        assert_eq!(
+            ym.add_months(first)?.add_months(second)?,
+            ym.add_months(first + second)?
+        );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_sub_months {
+    use super::*;
+
+    // 0か月、年をまたがない場合、年をまたぐ場合および下限までの減算で、前の年月を返すことを確認
+    #[rstest::rstest]
+    #[case((2025, 1), 0, (2025, 1))]
+    #[case((2025, 2), 1, (2025, 1))]
+    #[case((2025, 1), 1, (2024, 12))]
+    #[case((2025, 12), 11, (2025, 1))]
+    #[case((2025, 12), 12, (2024, 12))]
+    #[case((2025, 1), 12, (2024, 1))]
+    #[case((2025, 1), 13, (2023, 12))]
+    #[case((MIN_YEAR, 2), 1, (MIN_YEAR, 1))]
+    #[case((MAX_YEAR, 12), 119_987, (MIN_YEAR, 1))]
+    fn test_sub_months_returns_earlier_year_month(
+        #[case] (year, month): (i32, u8),
+        #[case] months: u32,
+        #[case] (expected_year, expected_month): (i32, u8),
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        let expected = YearMonth::new(expected_year, expected_month)?;
+        assert_eq!(ym.sub_months(months)?, expected, "ym:{ym}, months:{months}");
+        Ok(())
+    }
+
+    // 結果が1年1月より前になる減算で、結果の年を持つエラーを返すことを確認
+    #[rstest::rstest]
+    #[case((MIN_YEAR, 1), 1, 0)]
+    #[case((MIN_YEAR, 2), 2, 0)]
+    #[case((MAX_YEAR, 12), 119_988, 0)]
+    #[case((MAX_YEAR, 12), u32::MAX, -357_903_942)]
+    fn test_sub_months_rejects_before_min(
+        #[case] (year, month): (i32, u8),
+        #[case] months: u32,
+        #[case] expected_year: i32,
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        assert_eq!(
+            ym.sub_months(months),
+            Err(Error::OutOfYearRange(expected_year)),
+            "ym:{ym}, months:{months}"
+        );
+        Ok(())
+    }
+
+    // 加算した月数を減算すると、元の年月に戻ることを確認
+    #[rstest::rstest]
+    #[case((MIN_YEAR, 1), 0)]
+    #[case((MIN_YEAR, 1), 119_987)]
+    #[case((2025, 6), 1)]
+    #[case((2025, 6), 18)]
+    fn test_sub_months_reverses_add(
+        #[case] (year, month): (i32, u8),
+        #[case] months: u32,
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        assert_eq!(ym.add_months(months)?.sub_months(months)?, ym);
         Ok(())
     }
 }
