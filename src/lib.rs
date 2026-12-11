@@ -3,6 +3,8 @@
 //! このクレートは[time](https://crates.io/crates/time)に依存しています。
 //!
 //! 年は1年から9999年まで対応しています。
+//!
+//! 文字列との変換は、ISO 8601の`YYYY-MM`形式に従います。
 
 use std::cmp::Ordering;
 use std::iter::FusedIterator;
@@ -472,34 +474,50 @@ impl YearMonth {
 impl std::str::FromStr for YearMonth {
     type Err = Error;
 
-    /// 年と月をハイフンでつなげた文字列から年月を構築する。
+    /// ISO 8601の`YYYY-MM`形式の文字列から年月を構築します。
     ///
-    /// # 引数
+    /// 年は4桁、月は2桁のASCII数字で、ハイフンでつないだ文字列だけを受け付けます。
     ///
-    /// * `s` - 年月を生成する文字列
+    /// # Errors
     ///
-    /// # 戻り値
-    ///
-    /// 年月
+    /// - ハイフンがない場合は、[`Error::InvalidFormat`]を返します。
+    /// - 年の部分が4桁の数字でない場合は、[`Error::InvalidYearFormat`]を返します。
+    /// - 月の部分が2桁の数字でない場合は、[`Error::InvalidMonthFormat`]を返します。
+    /// - 年または月の値が範囲外の場合は、[`Error::InvalidYear`]または[`Error::InvalidMonth`]を返します。
     ///
     /// ```
     /// use std::str::FromStr as _;
-    /// use year_month::YearMonth;
+    /// use year_month::{self, YearMonth};
     /// let ym = YearMonth::from_str("2025-02").unwrap();
     /// assert_eq!(ym, YearMonth::new(2025, 2).unwrap());
-    /// let ym = YearMonth::from_str("1-02").unwrap();
+    /// let ym = YearMonth::from_str("0001-02").unwrap();
     /// assert_eq!(ym, YearMonth::new(1, 2).unwrap());
+    /// let result = YearMonth::from_str("2025-2");
+    /// assert_eq!(result, Err(year_month::Error::InvalidMonthFormat("2".into())));
     /// ```
     fn from_str(s: &str) -> Result<Self> {
         let (year, month) = s.split_once('-').ok_or(Error::InvalidFormat(s.into()))?;
-        let year = year
-            .parse::<i32>()
-            .map_err(|_| Error::InvalidYearFormat(year.into()))?;
-        let month = month
-            .parse::<u8>()
-            .map_err(|_| Error::InvalidMonthFormat(month.into()))?;
+        let year = parse_fixed_digits::<i32>(year, YEAR_DIGITS)
+            .ok_or_else(|| Error::InvalidYearFormat(year.into()))?;
+        let month = parse_fixed_digits::<u8>(month, MONTH_DIGITS)
+            .ok_or_else(|| Error::InvalidMonthFormat(month.into()))?;
         Self::new(year, month)
     }
+}
+
+/// ISO 8601の年月の表記における年の桁数
+const YEAR_DIGITS: usize = 4;
+/// ISO 8601の年月の表記における月の桁数
+const MONTH_DIGITS: usize = 2;
+
+/// 指定した桁数のASCII数字だけからなる文字列を数値に変換します。
+///
+/// 桁数が異なる場合、または符号や空白などの数字以外の文字を含む場合は`None`を返します。
+fn parse_fixed_digits<T: std::str::FromStr>(s: &str, digits: usize) -> Option<T> {
+    if s.len() != digits || !s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    s.parse().ok()
 }
 
 impl TryFrom<Date> for YearMonth {
@@ -526,15 +544,19 @@ impl TryFrom<Date> for YearMonth {
 }
 
 impl std::fmt::Display for YearMonth {
+    /// ISO 8601の`YYYY-MM`形式で出力します。
+    ///
+    /// 年を4桁、月を2桁にゼロ埋めします。
+    ///
     /// ```
     /// use year_month::YearMonth;
     /// let ym = YearMonth::new(2025, 2).unwrap();
     /// assert_eq!(ym.to_string(), "2025-02");
     /// let ym = YearMonth::new(1, 2).unwrap();
-    /// assert_eq!(ym.to_string(), "1-02");
+    /// assert_eq!(ym.to_string(), "0001-02");
     /// ```
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}-{:02}", self.year, self.month)
+        write!(f, "{:04}-{:02}", self.year, self.month)
     }
 }
 
@@ -1132,15 +1154,15 @@ mod test_year_month_from_str {
 
     use super::*;
 
-    // 月のゼロ埋めの有無にかかわらず、年と月の下限値、上限値およびその内側の値を表す文字列から年月を構築できることを確認
+    // 年と月の下限値、上限値およびその内側の値を表すYYYY-MM形式の文字列から年月を構築できることを確認
     #[rstest::rstest]
-    #[case("1-1", (MIN_YEAR, 1))]
-    #[case("1-01", (MIN_YEAR, 1))]
-    #[case("1-12", (MIN_YEAR, 12))]
+    #[case("0001-01", (MIN_YEAR, 1))]
+    #[case("0001-12", (MIN_YEAR, 12))]
+    #[case("0010-09", (10, 9))]
     #[case("2025-02", (2025, 2))]
-    #[case("9999-1", (MAX_YEAR, 1))]
+    #[case("9999-01", (MAX_YEAR, 1))]
     #[case("9999-12", (MAX_YEAR, 12))]
-    fn test_from_str_parses_valid_strings(
+    fn test_from_str_parses_iso_8601_strings(
         #[case] s: &str,
         #[case] (year, month): (i32, u8),
     ) -> anyhow::Result<()> {
@@ -1148,32 +1170,88 @@ mod test_year_month_from_str {
         Ok(())
     }
 
-    // 形式は正しいが範囲外の年または月を表す文字列を拒否することを確認
+    // 形式は正しいが、範囲外の年または月を表す文字列を拒否することを確認
     #[rstest::rstest]
-    #[case("0-01", Error::InvalidYear(0))]
-    #[case("10000-01", Error::InvalidYear(10000))]
-    #[case("2025-0", Error::InvalidMonth(0))]
+    #[case("0000-01", Error::InvalidYear(0))]
     #[case("2025-00", Error::InvalidMonth(0))]
     #[case("2025-13", Error::InvalidMonth(13))]
+    #[case("2025-99", Error::InvalidMonth(99))]
     fn test_from_str_rejects_out_of_range_values(#[case] s: &str, #[case] expected: Error) {
         assert_eq!(YearMonth::from_str(s), Err(expected));
     }
 
-    // 区切り文字がない文字列、空の年または月、数値に変換できない文字列および型の範囲を超える数値を拒否することを確認
+    // ハイフンがない文字列を拒否することを確認
     #[rstest::rstest]
-    #[case("", Error::InvalidFormat("".into()))]
-    #[case("2025", Error::InvalidFormat("2025".into()))]
-    #[case("2025/01", Error::InvalidFormat("2025/01".into()))]
-    #[case("-1", Error::InvalidYearFormat("".into()))]
-    #[case("xxxx-1", Error::InvalidYearFormat("xxxx".into()))]
-    #[case(" 2025-01", Error::InvalidYearFormat(" 2025".into()))]
-    #[case("2147483648-01", Error::InvalidYearFormat("2147483648".into()))]
-    #[case("2025-", Error::InvalidMonthFormat("".into()))]
-    #[case("2025-xx", Error::InvalidMonthFormat("xx".into()))]
-    #[case("2025-01-01", Error::InvalidMonthFormat("01-01".into()))]
-    #[case("2025-256", Error::InvalidMonthFormat("256".into()))]
-    fn test_from_str_rejects_malformed_strings(#[case] s: &str, #[case] expected: Error) {
-        assert_eq!(YearMonth::from_str(s), Err(expected));
+    #[case("")]
+    #[case("2025")]
+    #[case("202502")]
+    #[case("2025/02")]
+    fn test_from_str_rejects_missing_separator(#[case] s: &str) {
+        assert_eq!(YearMonth::from_str(s), Err(Error::InvalidFormat(s.into())));
+    }
+
+    // 4桁より短いまたは長い年、符号、空白および数字以外の文字を含む年を拒否することを確認
+    #[rstest::rstest]
+    #[case("-02", "")]
+    #[case("1-02", "1")]
+    #[case("025-02", "025")]
+    #[case("10000-01", "10000")]
+    #[case("+2025-02", "+2025")]
+    #[case(" 2025-02", " 2025")]
+    #[case("20x5-02", "20x5")]
+    #[case("２０２５-02", "２０２５")]
+    fn test_from_str_rejects_malformed_year(#[case] s: &str, #[case] year: &str) {
+        assert_eq!(
+            YearMonth::from_str(s),
+            Err(Error::InvalidYearFormat(year.into()))
+        );
+    }
+
+    // 2桁より短いまたは長い月、符号、空白および数字以外の文字を含む月を拒否することを確認
+    #[rstest::rstest]
+    #[case("2025-", "")]
+    #[case("2025-2", "2")]
+    #[case("2025-002", "002")]
+    #[case("2025-+2", "+2")]
+    #[case("2025-02 ", "02 ")]
+    #[case("2025-0x", "0x")]
+    #[case("2025-02-01", "02-01")]
+    fn test_from_str_rejects_malformed_month(#[case] s: &str, #[case] month: &str) {
+        assert_eq!(
+            YearMonth::from_str(s),
+            Err(Error::InvalidMonthFormat(month.into()))
+        );
+    }
+}
+
+#[cfg(test)]
+mod test_parse_fixed_digits {
+    use super::*;
+
+    // 指定した桁数のASCII数字だけからなる文字列を数値に変換することを確認
+    #[rstest::rstest]
+    #[case("0000", 4, Some(0))]
+    #[case("0001", 4, Some(1))]
+    #[case("9999", 4, Some(9999))]
+    fn test_parse_fixed_digits_accepts_exact_digits(
+        #[case] s: &str,
+        #[case] digits: usize,
+        #[case] expected: Option<i32>,
+    ) {
+        assert_eq!(parse_fixed_digits::<i32>(s, digits), expected);
+    }
+
+    // 桁数が1つ少ないまたは多い文字列、および数字以外の文字を含む文字列を拒否することを確認
+    #[rstest::rstest]
+    #[case("", 4)]
+    #[case("001", 4)]
+    #[case("00001", 4)]
+    #[case("+001", 4)]
+    #[case("-001", 4)]
+    #[case(" 001", 4)]
+    #[case("00a1", 4)]
+    fn test_parse_fixed_digits_rejects_invalid_strings(#[case] s: &str, #[case] digits: usize) {
+        assert_eq!(parse_fixed_digits::<i32>(s, digits), None);
     }
 }
 
@@ -1183,12 +1261,15 @@ mod test_year_month_display {
 
     use super::*;
 
-    // 年をゼロ埋めせず、月を2桁にゼロ埋めした文字列を出力することを確認
+    // 年を4桁、月を2桁にゼロ埋めしたISO 8601のYYYY-MM形式で出力することを確認
     #[rstest::rstest]
-    #[case(MIN_YEAR, 1, "1-01")]
+    #[case(MIN_YEAR, 1, "0001-01")]
+    #[case(10, 9, "0010-09")]
+    #[case(999, 12, "0999-12")]
+    #[case(1000, 1, "1000-01")]
     #[case(2025, 12, "2025-12")]
     #[case(MAX_YEAR, 12, "9999-12")]
-    fn test_display_formats_year_and_month(
+    fn test_display_formats_iso_8601(
         #[case] year: i32,
         #[case] month: u8,
         #[case] expected: &str,
