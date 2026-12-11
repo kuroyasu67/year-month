@@ -5,6 +5,11 @@
 //! 年は1年から9999年まで対応しています。
 //!
 //! 文字列との変換は、ISO 8601の`YYYY-MM`形式に従います。
+//!
+//! # フィーチャー
+//!
+//! - `serde`: [`YearMonth`]を`"2025-02"`のような`YYYY-MM`形式の文字列として、
+//!   シリアライズおよびデシリアライズできるようにします。
 
 use std::cmp::Ordering;
 use std::iter::FusedIterator;
@@ -557,6 +562,45 @@ impl std::fmt::Display for YearMonth {
     /// ```
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{:04}-{:02}", self.year, self.month)
+    }
+}
+
+#[cfg(feature = "serde")]
+mod serde_impl {
+    use std::fmt;
+    use std::str::FromStr as _;
+
+    use serde::de::{self, Visitor};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    use super::YearMonth;
+
+    impl Serialize for YearMonth {
+        /// `YYYY-MM`形式の文字列としてシリアライズします。
+        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            serializer.collect_str(self)
+        }
+    }
+
+    impl<'de> Deserialize<'de> for YearMonth {
+        /// `YYYY-MM`形式の文字列からデシリアライズします。
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            deserializer.deserialize_str(YearMonthVisitor)
+        }
+    }
+
+    struct YearMonthVisitor;
+
+    impl Visitor<'_> for YearMonthVisitor {
+        type Value = YearMonth;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str("a year-month string in the YYYY-MM format")
+        }
+
+        fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
+            YearMonth::from_str(v).map_err(E::custom)
+        }
     }
 }
 
@@ -2069,6 +2113,99 @@ mod test_date_iterator {
         );
         assert_eq!(cloned.len(), 26);
         assert_eq!(original.len(), 25);
+        Ok(())
+    }
+}
+
+#[cfg(all(test, feature = "serde"))]
+mod test_year_month_serde {
+    use super::*;
+
+    // 年の下限、上限およびその内側の年月を、YYYY-MM形式の文字列としてシリアライズすることを確認
+    #[rstest::rstest]
+    #[case((MIN_YEAR, 1), "\"0001-01\"")]
+    #[case((2025, 2), "\"2025-02\"")]
+    #[case((MAX_YEAR, 12), "\"9999-12\"")]
+    fn test_serialize_as_iso_8601_string(
+        #[case] (year, month): (i32, u8),
+        #[case] expected: &str,
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        assert_eq!(serde_json::to_string(&ym)?, expected);
+        Ok(())
+    }
+
+    // 年の下限、上限およびその内側の年月を表すYYYY-MM形式の文字列からデシリアライズすることを確認
+    #[rstest::rstest]
+    #[case("\"0001-01\"", (MIN_YEAR, 1))]
+    #[case("\"2025-02\"", (2025, 2))]
+    #[case("\"9999-12\"", (MAX_YEAR, 12))]
+    fn test_deserialize_from_iso_8601_string(
+        #[case] json: &str,
+        #[case] (year, month): (i32, u8),
+    ) -> anyhow::Result<()> {
+        let ym: YearMonth = serde_json::from_str(json)?;
+        assert_eq!(ym, YearMonth::new(year, month)?);
+        Ok(())
+    }
+
+    // 借用できない所有権付きの文字列からもデシリアライズすることを確認
+    #[test]
+    fn test_deserialize_from_owned_string() -> anyhow::Result<()> {
+        let value = serde_json::Value::String("2025-02".into());
+        let ym: YearMonth = serde_json::from_value(value)?;
+        assert_eq!(ym, YearMonth::new(2025, 2)?);
+        Ok(())
+    }
+
+    // 年月の配列をシリアライズしてデシリアライズすると、元の配列に戻ることを確認
+    #[test]
+    fn test_serde_round_trips() -> anyhow::Result<()> {
+        let expected = vec![YearMonth::MIN, YearMonth::new(2025, 2)?, YearMonth::MAX];
+        let json = serde_json::to_string(&expected)?;
+        assert_eq!(json, r#"["0001-01","2025-02","9999-12"]"#);
+        let actual: Vec<YearMonth> = serde_json::from_str(&json)?;
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    // YYYY-MM形式でない文字列および範囲外の年月を表す文字列を、解析時のエラーメッセージとともに拒否することを確認
+    #[rstest::rstest]
+    #[case("\"2025-2\"", Error::InvalidMonthFormat("2".into()))]
+    #[case("\"+2025-01\"", Error::InvalidYearFormat("+2025".into()))]
+    #[case("\"202502\"", Error::InvalidFormat("202502".into()))]
+    #[case("\"0000-01\"", Error::InvalidYear(0))]
+    #[case("\"2025-13\"", Error::InvalidMonth(13))]
+    fn test_deserialize_rejects_invalid_string(
+        #[case] json: &str,
+        #[case] expected: Error,
+    ) -> anyhow::Result<()> {
+        let result = serde_json::from_str::<YearMonth>(json);
+        let Err(error) = result else {
+            anyhow::bail!("{json} must be rejected, but got {result:?}");
+        };
+        assert!(
+            error.to_string().contains(&expected.to_string()),
+            "error:{error}, expected:{expected}"
+        );
+        Ok(())
+    }
+
+    // 文字列以外の値を、型が異なることを示すエラーで拒否することを確認
+    #[rstest::rstest]
+    #[case("202502")]
+    #[case("null")]
+    #[case("[2025, 2]")]
+    #[case(r#"{"year": 2025, "month": 2}"#)]
+    fn test_deserialize_rejects_non_string(#[case] json: &str) -> anyhow::Result<()> {
+        let result = serde_json::from_str::<YearMonth>(json);
+        let Err(error) = result else {
+            anyhow::bail!("{json} must be rejected, but got {result:?}");
+        };
+        assert!(
+            error.to_string().starts_with("invalid type"),
+            "error:{error}"
+        );
         Ok(())
     }
 }
