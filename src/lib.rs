@@ -86,7 +86,12 @@ pub const MIN_YEAR: i32 = 1;
 pub const MAX_YEAR: i32 = 9999;
 
 /// 1年の月数
-const MONTHS_PER_YEAR: i64 = 12;
+const MONTHS_PER_YEAR: u8 = 12;
+
+/// 年度が始まる月
+///
+/// 日本の官公庁、学校および多くの企業と同じく、年度は4月に始まり翌年の3月に終わる。
+const FISCAL_YEAR_START_MONTH: u8 = 4;
 
 impl YearMonth {
     /// 表現できる最小の年月である1年1月
@@ -261,6 +266,94 @@ impl YearMonth {
         Self::from_month_index(self.month_index() - i64::from(months))
     }
 
+    /// 年月が属する年度を返します。
+    ///
+    /// 年度は4月に始まり翌年の3月に終わり、始まりの年で呼びます。
+    /// したがって、1月から3月までの年月は前の年の年度に属します。
+    /// 1年1月から3月までの年月は、0年度に属します。
+    ///
+    /// ```
+    /// use year_month::YearMonth;
+    /// assert_eq!(YearMonth::new(2025, 3).unwrap().fiscal_year(), 2024);
+    /// assert_eq!(YearMonth::new(2025, 4).unwrap().fiscal_year(), 2025);
+    /// assert_eq!(YearMonth::new(2026, 3).unwrap().fiscal_year(), 2025);
+    /// ```
+    #[must_use]
+    pub fn fiscal_year(&self) -> i32 {
+        if self.month < FISCAL_YEAR_START_MONTH {
+            self.year - 1
+        } else {
+            self.year
+        }
+    }
+
+    /// 年月が属する年度の最初の年月である4月を返します。
+    ///
+    /// # Errors
+    ///
+    /// 1年1月から3月までの年月は0年度に属し、その最初の年月である0年4月を表せないため、
+    /// [`Error::OutOfYearRange`]を返します。
+    ///
+    /// ```
+    /// use year_month::{self, YearMonth};
+    /// let ym = YearMonth::new(2026, 1).unwrap();
+    /// assert_eq!(ym.fiscal_year_start(), YearMonth::new(2025, 4));
+    /// let ym = YearMonth::new(1, 3).unwrap();
+    /// assert_eq!(ym.fiscal_year_start(), Err(year_month::Error::OutOfYearRange(0)));
+    /// ```
+    pub fn fiscal_year_start(&self) -> Result<Self> {
+        self.sub_months(self.months_since_fiscal_year_start())
+    }
+
+    /// 年月が属する年度の最後の年月である翌年の3月を返します。
+    ///
+    /// # Errors
+    ///
+    /// 9999年4月から12月までの年月は9999年度に属し、その最後の年月である10000年3月を表せないため、
+    /// [`Error::OutOfYearRange`]を返します。
+    ///
+    /// ```
+    /// use year_month::{self, YearMonth};
+    /// let ym = YearMonth::new(2025, 4).unwrap();
+    /// assert_eq!(ym.fiscal_year_end(), YearMonth::new(2026, 3));
+    /// let ym = YearMonth::new(9999, 4).unwrap();
+    /// assert_eq!(ym.fiscal_year_end(), Err(year_month::Error::OutOfYearRange(10000)));
+    /// ```
+    pub fn fiscal_year_end(&self) -> Result<Self> {
+        let months_until_end =
+            u32::from(MONTHS_PER_YEAR) - 1 - self.months_since_fiscal_year_start();
+        self.add_months(months_until_end)
+    }
+
+    /// 年月が属する年度の4月から翌年の3月までの12か月を走査するイテレーターを返します。
+    ///
+    /// # Errors
+    ///
+    /// 年度の最初または最後の年月を表せない場合は、[`Error::OutOfYearRange`]を返します。
+    /// 対象は、1年1月から3月までの年月と、9999年4月から12月までの年月です。
+    ///
+    /// ```
+    /// use year_month::YearMonth;
+    /// let ym = YearMonth::new(2025, 10).unwrap();
+    /// let months: Vec<YearMonth> = ym.fiscal_year_months().unwrap().collect();
+    /// assert_eq!(months.len(), 12);
+    /// assert_eq!(months.first(), Some(&YearMonth::new(2025, 4).unwrap()));
+    /// assert_eq!(months.last(), Some(&YearMonth::new(2026, 3).unwrap()));
+    /// ```
+    pub fn fiscal_year_months(&self) -> Result<YearMonthIterator> {
+        Ok(YearMonthIterator::new(
+            self.fiscal_year_start()?,
+            self.fiscal_year_end()?,
+        ))
+    }
+
+    /// 年度の最初の月である4月から、この年月までの月数を返します。
+    ///
+    /// 4月なら0、翌年の3月なら11を返します。
+    fn months_since_fiscal_year_start(&self) -> u32 {
+        u32::from((self.month + MONTHS_PER_YEAR - FISCAL_YEAR_START_MONTH) % MONTHS_PER_YEAR)
+    }
+
     /// この年月から指定した年月までの月数を返します。
     ///
     /// `other`がこの年月より後の場合は正の値、前の場合は負の値、同じ場合は0を返します。
@@ -285,7 +378,7 @@ impl YearMonth {
 
     /// 西暦0年1月を0として数えた月数を返します。
     fn month_index(&self) -> i64 {
-        i64::from(self.year) * MONTHS_PER_YEAR + i64::from(self.month) - 1
+        i64::from(self.year) * i64::from(MONTHS_PER_YEAR) + i64::from(self.month) - 1
     }
 
     /// 西暦0年1月を0として数えた月数から年月を構築します。
@@ -294,10 +387,10 @@ impl YearMonth {
     fn from_month_index(index: i64) -> Result<Self> {
         // 月数は年月の月数にu32の値を加算または減算したものであり、
         // 年の絶対値は約3.6億に収まるため、i32への変換は失敗しない
-        let year = i32::try_from(index.div_euclid(MONTHS_PER_YEAR))
+        let year = i32::try_from(index.div_euclid(i64::from(MONTHS_PER_YEAR)))
             .expect("year derived from month index always fits in i32");
         // 剰余は0から11であるため、u8への変換は失敗しない
-        let month = u8::try_from(index.rem_euclid(MONTHS_PER_YEAR) + 1)
+        let month = u8::try_from(index.rem_euclid(i64::from(MONTHS_PER_YEAR)) + 1)
             .expect("month derived from month index is always between 1 and 12");
         if !(MIN_YEAR..=MAX_YEAR).contains(&year) {
             return Err(Error::OutOfYearRange(year));
@@ -2214,6 +2307,174 @@ mod test_year_month_serde {
             error.to_string().starts_with("invalid type"),
             "error:{error}"
         );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_fiscal_year {
+    use super::*;
+
+    // 3月と4月の境目、年の始まりと終わり、および年の下限と上限で、年月が属する年度を返すことを確認
+    #[rstest::rstest]
+    #[case((2025, 1), 2024)]
+    #[case((2025, 3), 2024)]
+    #[case((2025, 4), 2025)]
+    #[case((2025, 12), 2025)]
+    #[case((MIN_YEAR, 1), 0)]
+    #[case((MIN_YEAR, 3), 0)]
+    #[case((MIN_YEAR, 4), 1)]
+    #[case((MAX_YEAR, 3), 9998)]
+    #[case((MAX_YEAR, 4), MAX_YEAR)]
+    #[case((MAX_YEAR, 12), MAX_YEAR)]
+    fn test_fiscal_year_starts_in_april(
+        #[case] (year, month): (i32, u8),
+        #[case] expected: i32,
+    ) -> anyhow::Result<()> {
+        assert_eq!(YearMonth::new(year, month)?.fiscal_year(), expected);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_fiscal_year_start_and_end {
+    use super::*;
+
+    // 年度の最初と最後の月、3月と4月の境目、および年の下限と上限の付近で、年度の4月と翌年の3月を返すことを確認
+    #[rstest::rstest]
+    #[case((2025, 4), (2025, 4), (2026, 3))]
+    #[case((2025, 12), (2025, 4), (2026, 3))]
+    #[case((2026, 1), (2025, 4), (2026, 3))]
+    #[case((2026, 3), (2025, 4), (2026, 3))]
+    #[case((2026, 4), (2026, 4), (2027, 3))]
+    #[case((MIN_YEAR, 4), (MIN_YEAR, 4), (2, 3))]
+    #[case((MAX_YEAR, 3), (9998, 4), (MAX_YEAR, 3))]
+    fn test_fiscal_year_start_and_end_return_april_and_march(
+        #[case] (year, month): (i32, u8),
+        #[case] (start_year, start_month): (i32, u8),
+        #[case] (end_year, end_month): (i32, u8),
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        assert_eq!(
+            ym.fiscal_year_start()?,
+            YearMonth::new(start_year, start_month)?
+        );
+        assert_eq!(ym.fiscal_year_end()?, YearMonth::new(end_year, end_month)?);
+        Ok(())
+    }
+
+    // 1年1月から3月までの年月では、年度の最初の年月である0年4月を表せず、エラーを返すことを確認
+    #[rstest::rstest]
+    #[case(1)]
+    #[case(3)]
+    fn test_fiscal_year_start_rejects_fiscal_year_zero(#[case] month: u8) -> anyhow::Result<()> {
+        let ym = YearMonth::new(MIN_YEAR, month)?;
+        assert_eq!(ym.fiscal_year_start(), Err(Error::OutOfYearRange(0)));
+        assert_eq!(ym.fiscal_year_end()?, YearMonth::new(MIN_YEAR, 3)?);
+        Ok(())
+    }
+
+    // 9999年4月から12月までの年月では、年度の最後の年月である10000年3月を表せず、エラーを返すことを確認
+    #[rstest::rstest]
+    #[case(4)]
+    #[case(12)]
+    fn test_fiscal_year_end_rejects_fiscal_year_max(#[case] month: u8) -> anyhow::Result<()> {
+        let ym = YearMonth::new(MAX_YEAR, month)?;
+        assert_eq!(ym.fiscal_year_end(), Err(Error::OutOfYearRange(10000)));
+        assert_eq!(ym.fiscal_year_start()?, YearMonth::new(MAX_YEAR, 4)?);
+        Ok(())
+    }
+
+    // 同じ年度に属するすべての年月が、同じ年度、同じ最初の年月および同じ最後の年月を返すことを確認
+    #[test]
+    fn test_fiscal_year_is_shared_by_all_months() -> anyhow::Result<()> {
+        let start = YearMonth::new(2025, 4)?;
+        for ym in start.iter(Some(YearMonth::new(2026, 3)?))? {
+            assert_eq!(ym.fiscal_year(), 2025, "ym:{ym}");
+            assert_eq!(ym.fiscal_year_start()?, start, "ym:{ym}");
+            assert_eq!(ym.fiscal_year_end()?, YearMonth::new(2026, 3)?, "ym:{ym}");
+        }
+        Ok(())
+    }
+
+    // 年度の最初の年月が、年度と同じ年の4月であることを確認
+    #[rstest::rstest]
+    #[case(MIN_YEAR, 4)]
+    #[case(2026, 2)]
+    #[case(MAX_YEAR, 3)]
+    fn test_fiscal_year_start_is_april_of_fiscal_year(
+        #[case] year: i32,
+        #[case] month: u8,
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        assert_eq!(
+            ym.fiscal_year_start()?,
+            YearMonth::new(ym.fiscal_year(), FISCAL_YEAR_START_MONTH)?
+        );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_months_since_fiscal_year_start {
+    use super::*;
+
+    // 4月を0として、翌年の3月の11まで、年度の最初の月からの月数を返すことを確認
+    #[rstest::rstest]
+    #[case(4, 0)]
+    #[case(5, 1)]
+    #[case(12, 8)]
+    #[case(1, 9)]
+    #[case(3, 11)]
+    fn test_months_since_fiscal_year_start(
+        #[case] month: u8,
+        #[case] expected: u32,
+    ) -> anyhow::Result<()> {
+        assert_eq!(
+            YearMonth::new(2025, month)?.months_since_fiscal_year_start(),
+            expected
+        );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_fiscal_year_months {
+    use super::*;
+
+    // 年度の最初の月、途中の月および最後の月から、4月から翌年の3月までの12か月を順に返すことを確認
+    #[rstest::rstest]
+    #[case((2025, 4), 2025)]
+    #[case((2025, 10), 2025)]
+    #[case((2026, 3), 2025)]
+    #[case((MIN_YEAR, 4), MIN_YEAR)]
+    #[case((MAX_YEAR, 3), 9998)]
+    fn test_fiscal_year_months_yields_april_to_march(
+        #[case] (year, month): (i32, u8),
+        #[case] fiscal_year: i32,
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        let months: Vec<YearMonth> = ym.fiscal_year_months()?.collect();
+        let start = YearMonth::new(fiscal_year, FISCAL_YEAR_START_MONTH)?;
+        let expected: Vec<YearMonth> = start.iter(Some(start.add_months(11)?))?.collect();
+        assert_eq!(months.len(), 12);
+        assert_eq!(months, expected);
+        assert!(months.iter().all(|m| m.fiscal_year() == fiscal_year));
+        Ok(())
+    }
+
+    // 年度の最初または最後の年月を表せない年度では、エラーを返すことを確認
+    #[rstest::rstest]
+    #[case((MIN_YEAR, 1), Error::OutOfYearRange(0))]
+    #[case((MIN_YEAR, 3), Error::OutOfYearRange(0))]
+    #[case((MAX_YEAR, 4), Error::OutOfYearRange(10000))]
+    #[case((MAX_YEAR, 12), Error::OutOfYearRange(10000))]
+    fn test_fiscal_year_months_rejects_unrepresentable_fiscal_year(
+        #[case] (year, month): (i32, u8),
+        #[case] expected: Error,
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        assert_eq!(ym.fiscal_year_months().err(), Some(expected), "ym:{ym}");
         Ok(())
     }
 }
