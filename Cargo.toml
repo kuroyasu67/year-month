@@ -21,7 +21,7 @@ time = "0.3.47"
 
 [dev-dependencies]
 anyhow = "1.0.105"
-rstest = "0.24.0"
+rstest = "0.29.1"
 serde_json = "1.0.157"
 # テストとドキュメントの例で、日付をdate!マクロで記述する。
 time = { version = "0.3.47", features = ["macros"] }
