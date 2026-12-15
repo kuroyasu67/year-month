@@ -34,6 +34,9 @@ fn main() -> Result<(), year_month::Error> {
     // 3か月後の年月を求める
     assert_eq!(ym.add_months(3)?.to_string(), "2026-02");
 
+    // 負の月数を渡して、3か月前の年月を求める
+    assert_eq!(ym.add_months(-3)?.to_string(), "2025-08");
+
     // 年月が属する年度を求める
     assert_eq!(YearMonth::new(2026, 1)?.fiscal_year(), 2025);
 
