@@ -243,7 +243,7 @@ impl YearMonth {
 
     /// 前の年月を返します。
     ///
-    /// [`YearMonth::sub_months`]に1を渡した場合と同じ結果を返します。
+    /// [`YearMonth::add_months`]に-1を渡した場合と同じ結果を返します。
     ///
     /// # Errors
     ///
@@ -258,43 +258,31 @@ impl YearMonth {
     /// # Ok::<(), year_month::Error>(())
     /// ```
     pub fn prev(&self) -> Result<Self> {
-        self.sub_months(1)
+        self.add_months(-1)
     }
 
-    /// 指定した月数だけ後の年月を返します。
+    /// 指定した月数だけ移動した年月を返します。
+    ///
+    /// `months`が正の場合は後の年月、負の場合は前の年月、0の場合は同じ年月を返します。
+    /// [`YearMonth::months_until`]の戻り値を渡すと、その引数に渡した年月が求まります。
     ///
     /// # Errors
     ///
-    /// 結果が9999年12月より後になる場合は、結果の年を持つ[`Error::OutOfYearRange`]を返します。
+    /// 結果が1年1月より前、または9999年12月より後になる場合は、
+    /// 結果の年を持つ[`Error::OutOfYearRange`]を返します。
     ///
     /// ```
     /// use year_month::{self, YearMonth};
     ///
     /// let ym = YearMonth::new(2025, 11)?;
     /// assert_eq!(ym.add_months(3)?, YearMonth::new(2026, 2)?);
+    /// assert_eq!(ym.add_months(-11)?, YearMonth::new(2024, 12)?);
     /// assert_eq!(YearMonth::MAX.add_months(1), Err(year_month::Error::OutOfYearRange(10000)));
+    /// assert_eq!(YearMonth::MIN.add_months(-1), Err(year_month::Error::OutOfYearRange(0)));
     /// # Ok::<(), year_month::Error>(())
     /// ```
-    pub fn add_months(&self, months: u32) -> Result<Self> {
+    pub fn add_months(&self, months: i32) -> Result<Self> {
         Self::from_month_index(self.month_index() + i64::from(months))
-    }
-
-    /// 指定した月数だけ前の年月を返します。
-    ///
-    /// # Errors
-    ///
-    /// 結果が1年1月より前になる場合は、結果の年を持つ[`Error::OutOfYearRange`]を返します。
-    ///
-    /// ```
-    /// use year_month::{self, YearMonth};
-    ///
-    /// let ym = YearMonth::new(2025, 2)?;
-    /// assert_eq!(ym.sub_months(3)?, YearMonth::new(2024, 11)?);
-    /// assert_eq!(YearMonth::MIN.sub_months(1), Err(year_month::Error::OutOfYearRange(0)));
-    /// # Ok::<(), year_month::Error>(())
-    /// ```
-    pub fn sub_months(&self, months: u32) -> Result<Self> {
-        Self::from_month_index(self.month_index() - i64::from(months))
     }
 
     /// 年月が属する年度を返します。
@@ -337,7 +325,7 @@ impl YearMonth {
     /// # Ok::<(), year_month::Error>(())
     /// ```
     pub fn fiscal_year_start(&self) -> Result<Self> {
-        self.sub_months(self.months_since_fiscal_year_start())
+        self.add_months(-self.months_since_fiscal_year_start())
     }
 
     /// 年月が属する年度の最後の年月である翌年の3月を返します。
@@ -358,7 +346,7 @@ impl YearMonth {
     /// ```
     pub fn fiscal_year_end(&self) -> Result<Self> {
         let months_until_end =
-            u32::from(MONTHS_PER_YEAR) - 1 - self.months_since_fiscal_year_start();
+            i32::from(MONTHS_PER_YEAR) - 1 - self.months_since_fiscal_year_start();
         self.add_months(months_until_end)
     }
 
@@ -389,14 +377,14 @@ impl YearMonth {
     /// 年度の最初の月である4月から、この年月までの月数を返します。
     ///
     /// 4月なら0、翌年の3月なら11を返します。
-    fn months_since_fiscal_year_start(self) -> u32 {
-        u32::from((self.month + MONTHS_PER_YEAR - FISCAL_YEAR_START_MONTH) % MONTHS_PER_YEAR)
+    fn months_since_fiscal_year_start(self) -> i32 {
+        i32::from((self.month + MONTHS_PER_YEAR - FISCAL_YEAR_START_MONTH) % MONTHS_PER_YEAR)
     }
 
     /// この年月から指定した年月までの月数を返します。
     ///
     /// `other`がこの年月より後の場合は正の値、前の場合は負の値、同じ場合は0を返します。
-    /// 戻り値を[`YearMonth::add_months`]または[`YearMonth::sub_months`]に渡すと、`other`が求まります。
+    /// 戻り値を[`YearMonth::add_months`]に渡すと、`other`が求まります。
     /// 両端の年月を含めて数える場合は、戻り値に1を加えます。
     ///
     /// # Panics
@@ -430,8 +418,8 @@ impl YearMonth {
     ///
     /// 年が範囲外の場合は、その年を持つ[`Error::OutOfYearRange`]を返します。
     fn from_month_index(index: i64) -> Result<Self> {
-        // 月数は年月の月数にu32の値を加算または減算したものであり、
-        // 年の絶対値は約3.6億に収まるため、i32への変換は失敗しない
+        // 月数は年月の月数にi32の値を加算したものであり、
+        // 年の絶対値は約1.8億に収まるため、i32への変換は失敗しない
         let year = i32::try_from(index.div_euclid(i64::from(MONTHS_PER_YEAR)))
             .expect("year derived from month index always fits in i32");
         // 剰余は0から11であるため、u8への変換は失敗しない
@@ -1668,7 +1656,7 @@ mod test_year_month_month_index {
 mod test_year_month_add_months {
     use super::*;
 
-    // 0か月、年をまたがない場合、年をまたぐ場合および上限までの加算で、後の年月を返すことを確認
+    // 0か月、年をまたがない場合、年をまたぐ場合および上限までの正の月数で、後の年月を返すことを確認
     #[rstest::rstest]
     #[case((2025, 1), 0, (2025, 1))]
     #[case((2025, 1), 1, (2025, 2))]
@@ -1681,7 +1669,7 @@ mod test_year_month_add_months {
     #[case((MIN_YEAR, 1), 119_987, (MAX_YEAR, 12))]
     fn test_add_months_returns_later_year_month(
         #[case] (year, month): (i32, u8),
-        #[case] months: u32,
+        #[case] months: i32,
         #[case] (expected_year, expected_month): (i32, u8),
     ) -> anyhow::Result<()> {
         let ym = YearMonth::new(year, month)?;
@@ -1690,15 +1678,41 @@ mod test_year_month_add_months {
         Ok(())
     }
 
-    // 結果が9999年12月より後になる加算で、結果の年を持つエラーを返すことを確認
+    // 年をまたがない場合、年をまたぐ場合および下限までの負の月数で、前の年月を返すことを確認
+    #[rstest::rstest]
+    #[case((2025, 2), -1, (2025, 1))]
+    #[case((2025, 1), -1, (2024, 12))]
+    #[case((2025, 12), -11, (2025, 1))]
+    #[case((2025, 12), -12, (2024, 12))]
+    #[case((2025, 1), -12, (2024, 1))]
+    #[case((2025, 1), -13, (2023, 12))]
+    #[case((MIN_YEAR, 2), -1, (MIN_YEAR, 1))]
+    #[case((MAX_YEAR, 12), -119_987, (MIN_YEAR, 1))]
+    fn test_add_months_returns_earlier_year_month(
+        #[case] (year, month): (i32, u8),
+        #[case] months: i32,
+        #[case] (expected_year, expected_month): (i32, u8),
+    ) -> anyhow::Result<()> {
+        let ym = YearMonth::new(year, month)?;
+        let expected = YearMonth::new(expected_year, expected_month)?;
+        assert_eq!(ym.add_months(months)?, expected, "ym:{ym}, months:{months}");
+        Ok(())
+    }
+
+    // 結果が9999年12月より後、または1年1月より前になる月数で、結果の年を持つエラーを返すことを確認
     #[rstest::rstest]
     #[case((MAX_YEAR, 12), 1, 10000)]
     #[case((MAX_YEAR, 11), 2, 10000)]
     #[case((MIN_YEAR, 1), 119_988, 10000)]
-    #[case((MIN_YEAR, 1), u32::MAX, 357_913_942)]
-    fn test_add_months_rejects_after_max(
+    #[case((MIN_YEAR, 1), i32::MAX, 178_956_971)]
+    #[case((MIN_YEAR, 1), -1, 0)]
+    #[case((MIN_YEAR, 2), -2, 0)]
+    #[case((MAX_YEAR, 12), -119_988, 0)]
+    #[case((MAX_YEAR, 12), i32::MIN, -178_946_971)]
+    #[case((MIN_YEAR, 1), i32::MIN, -178_956_970)]
+    fn test_add_months_rejects_out_of_range(
         #[case] (year, month): (i32, u8),
-        #[case] months: u32,
+        #[case] months: i32,
         #[case] expected_year: i32,
     ) -> anyhow::Result<()> {
         let ym = YearMonth::new(year, month)?;
@@ -1710,14 +1724,17 @@ mod test_year_month_add_months {
         Ok(())
     }
 
-    // 2回に分けた加算が、月数の合計を1回で加算した結果と一致することを確認
+    // 2回に分けた移動が、月数の合計で1回だけ移動した結果と一致することを確認
     #[rstest::rstest]
     #[case(5, 7)]
     #[case(11, 13)]
     #[case(0, 24)]
+    #[case(-5, -7)]
+    #[case(13, -25)]
+    #[case(-1, 1)]
     fn test_add_months_is_associative(
-        #[case] first: u32,
-        #[case] second: u32,
+        #[case] first: i32,
+        #[case] second: i32,
     ) -> anyhow::Result<()> {
         let ym = YearMonth::new(2025, 6)?;
         assert_eq!(
@@ -1726,66 +1743,20 @@ mod test_year_month_add_months {
         );
         Ok(())
     }
-}
 
-#[cfg(test)]
-mod test_year_month_sub_months {
-    use super::*;
-
-    // 0か月、年をまたがない場合、年をまたぐ場合および下限までの減算で、前の年月を返すことを確認
-    #[rstest::rstest]
-    #[case((2025, 1), 0, (2025, 1))]
-    #[case((2025, 2), 1, (2025, 1))]
-    #[case((2025, 1), 1, (2024, 12))]
-    #[case((2025, 12), 11, (2025, 1))]
-    #[case((2025, 12), 12, (2024, 12))]
-    #[case((2025, 1), 12, (2024, 1))]
-    #[case((2025, 1), 13, (2023, 12))]
-    #[case((MIN_YEAR, 2), 1, (MIN_YEAR, 1))]
-    #[case((MAX_YEAR, 12), 119_987, (MIN_YEAR, 1))]
-    fn test_sub_months_returns_earlier_year_month(
-        #[case] (year, month): (i32, u8),
-        #[case] months: u32,
-        #[case] (expected_year, expected_month): (i32, u8),
-    ) -> anyhow::Result<()> {
-        let ym = YearMonth::new(year, month)?;
-        let expected = YearMonth::new(expected_year, expected_month)?;
-        assert_eq!(ym.sub_months(months)?, expected, "ym:{ym}, months:{months}");
-        Ok(())
-    }
-
-    // 結果が1年1月より前になる減算で、結果の年を持つエラーを返すことを確認
-    #[rstest::rstest]
-    #[case((MIN_YEAR, 1), 1, 0)]
-    #[case((MIN_YEAR, 2), 2, 0)]
-    #[case((MAX_YEAR, 12), 119_988, 0)]
-    #[case((MAX_YEAR, 12), u32::MAX, -357_903_942)]
-    fn test_sub_months_rejects_before_min(
-        #[case] (year, month): (i32, u8),
-        #[case] months: u32,
-        #[case] expected_year: i32,
-    ) -> anyhow::Result<()> {
-        let ym = YearMonth::new(year, month)?;
-        assert_eq!(
-            ym.sub_months(months),
-            Err(Error::OutOfYearRange(expected_year)),
-            "ym:{ym}, months:{months}"
-        );
-        Ok(())
-    }
-
-    // 加算した月数を減算すると、元の年月に戻ることを確認
+    // 符号を反転した月数で移動すると、元の年月に戻ることを確認
     #[rstest::rstest]
     #[case((MIN_YEAR, 1), 0)]
     #[case((MIN_YEAR, 1), 119_987)]
+    #[case((MAX_YEAR, 12), -119_987)]
     #[case((2025, 6), 1)]
-    #[case((2025, 6), 18)]
-    fn test_sub_months_reverses_add(
+    #[case((2025, 6), -18)]
+    fn test_add_months_reverses_with_negated_months(
         #[case] (year, month): (i32, u8),
-        #[case] months: u32,
+        #[case] months: i32,
     ) -> anyhow::Result<()> {
         let ym = YearMonth::new(year, month)?;
-        assert_eq!(ym.add_months(months)?.sub_months(months)?, ym);
+        assert_eq!(ym.add_months(months)?.add_months(-months)?, ym);
         Ok(())
     }
 }
@@ -1835,21 +1806,38 @@ mod test_year_month_months_until {
         Ok(())
     }
 
-    // 加算および減算した月数を、そのまま差として返すことを確認
+    // add_monthsに渡した月数を、そのまま差として返すことを確認
     #[rstest::rstest]
     #[case((MIN_YEAR, 1), 0)]
     #[case((MIN_YEAR, 1), 1)]
     #[case((MIN_YEAR, 1), 119_987)]
+    #[case((MAX_YEAR, 12), -1)]
+    #[case((MAX_YEAR, 12), -119_987)]
     #[case((2025, 6), 18)]
-    fn test_months_until_inverts_add_and_sub_months(
+    #[case((2025, 6), -18)]
+    fn test_months_until_inverts_add_months(
         #[case] (year, month): (i32, u8),
-        #[case] months: u32,
+        #[case] months: i32,
     ) -> anyhow::Result<()> {
         let ym = YearMonth::new(year, month)?;
-        let later = ym.add_months(months)?;
-        let expected = i32::try_from(months)?;
-        assert_eq!(ym.months_until(later), expected);
-        assert_eq!(later.months_until(later.sub_months(months)?), -expected);
+        assert_eq!(ym.months_until(ym.add_months(months)?), months);
+        Ok(())
+    }
+
+    // 戻り値をadd_monthsに渡すと、引数に渡した年月が求まることを確認
+    #[rstest::rstest]
+    #[case((2025, 1), (2025, 1))]
+    #[case((2024, 12), (2025, 1))]
+    #[case((2025, 1), (2024, 12))]
+    #[case((MIN_YEAR, 1), (MAX_YEAR, 12))]
+    #[case((MAX_YEAR, 12), (MIN_YEAR, 1))]
+    fn test_months_until_round_trips_with_add_months(
+        #[case] (from_year, from_month): (i32, u8),
+        #[case] (to_year, to_month): (i32, u8),
+    ) -> anyhow::Result<()> {
+        let from = YearMonth::new(from_year, from_month)?;
+        let to = YearMonth::new(to_year, to_month)?;
+        assert_eq!(from.add_months(from.months_until(to))?, to);
         Ok(())
     }
 
@@ -2491,7 +2479,7 @@ mod test_year_month_months_since_fiscal_year_start {
     #[case(3, 11)]
     fn test_months_since_fiscal_year_start(
         #[case] month: u8,
-        #[case] expected: u32,
+        #[case] expected: i32,
     ) -> anyhow::Result<()> {
         assert_eq!(
             YearMonth::new(2025, month)?.months_since_fiscal_year_start(),
