@@ -232,12 +232,12 @@ impl YearMonth {
     /// ```
     /// use year_month::{self, YearMonth};
     ///
-    /// assert_eq!(YearMonth::new(2025, 2)?.next()?, YearMonth::new(2025, 3)?);
-    /// assert_eq!(YearMonth::new(2025, 12)?.next()?, YearMonth::new(2026, 1)?);
-    /// assert_eq!(YearMonth::MAX.next(), Err(year_month::Error::OutOfYearRange(10000)));
+    /// assert_eq!(YearMonth::new(2025, 2)?.next_month()?, YearMonth::new(2025, 3)?);
+    /// assert_eq!(YearMonth::new(2025, 12)?.next_month()?, YearMonth::new(2026, 1)?);
+    /// assert_eq!(YearMonth::MAX.next_month(), Err(year_month::Error::OutOfYearRange(10000)));
     /// # Ok::<(), year_month::Error>(())
     /// ```
-    pub fn next(self) -> Result<Self> {
+    pub fn next_month(self) -> Result<Self> {
         self.add_months(1)
     }
 
@@ -252,12 +252,12 @@ impl YearMonth {
     /// ```
     /// use year_month::{self, YearMonth};
     ///
-    /// assert_eq!(YearMonth::new(2025, 2)?.prev()?, YearMonth::new(2025, 1)?);
-    /// assert_eq!(YearMonth::new(2025, 1)?.prev()?, YearMonth::new(2024, 12)?);
-    /// assert_eq!(YearMonth::MIN.prev(), Err(year_month::Error::OutOfYearRange(0)));
+    /// assert_eq!(YearMonth::new(2025, 2)?.previous_month()?, YearMonth::new(2025, 1)?);
+    /// assert_eq!(YearMonth::new(2025, 1)?.previous_month()?, YearMonth::new(2024, 12)?);
+    /// assert_eq!(YearMonth::MIN.previous_month(), Err(year_month::Error::OutOfYearRange(0)));
     /// # Ok::<(), year_month::Error>(())
     /// ```
-    pub fn prev(self) -> Result<Self> {
+    pub fn previous_month(self) -> Result<Self> {
         self.add_months(-1)
     }
 
@@ -951,7 +951,7 @@ mod test_year_month_accessors {
 }
 
 #[cfg(test)]
-mod test_year_month_next {
+mod test_year_month_next_month {
     use super::*;
 
     // 同じ年の中、年をまたぐ場合および上限の付近で、次の年月を返すことを確認
@@ -962,24 +962,30 @@ mod test_year_month_next {
     #[case((2025, 12), (2026, 1))]
     #[case((9998, 12), (MAX_YEAR, 1))]
     #[case((MAX_YEAR, 11), (MAX_YEAR, 12))]
-    fn test_next_returns_following_year_month(
+    fn test_next_month_returns_following_year_month(
         #[case] (year, month): (i32, u8),
         #[case] (expected_year, expected_month): (i32, u8),
     ) -> anyhow::Result<()> {
         let ym = YearMonth::new(year, month)?;
-        assert_eq!(ym.next()?, YearMonth::new(expected_year, expected_month)?);
+        assert_eq!(
+            ym.next_month()?,
+            YearMonth::new(expected_year, expected_month)?
+        );
         Ok(())
     }
 
     // 年月の上限で次の年月を求めると、範囲外のエラーを返すことを確認
     #[test]
-    fn test_next_rejects_max_year_month() {
-        assert_eq!(YearMonth::MAX.next(), Err(Error::OutOfYearRange(10000)));
+    fn test_next_month_rejects_max_year_month() {
+        assert_eq!(
+            YearMonth::MAX.next_month(),
+            Err(Error::OutOfYearRange(10000))
+        );
     }
 }
 
 #[cfg(test)]
-mod test_year_month_prev {
+mod test_year_month_previous_month {
     use super::*;
 
     // 同じ年の中、年をまたぐ場合および下限と上限の付近で、前の年月を返すことを確認
@@ -991,19 +997,25 @@ mod test_year_month_prev {
     #[case((2025, 2), (2025, 1))]
     #[case((MAX_YEAR, 1), (9998, 12))]
     #[case((MAX_YEAR, 12), (MAX_YEAR, 11))]
-    fn test_prev_returns_preceding_year_month(
+    fn test_previous_month_returns_preceding_year_month(
         #[case] (year, month): (i32, u8),
         #[case] (expected_year, expected_month): (i32, u8),
     ) -> anyhow::Result<()> {
         let ym = YearMonth::new(year, month)?;
-        assert_eq!(ym.prev()?, YearMonth::new(expected_year, expected_month)?);
+        assert_eq!(
+            ym.previous_month()?,
+            YearMonth::new(expected_year, expected_month)?
+        );
         Ok(())
     }
 
     // 年月の下限で前の年月を求めると、範囲外のエラーを返すことを確認
     #[test]
-    fn test_prev_rejects_min_year_month() {
-        assert_eq!(YearMonth::MIN.prev(), Err(Error::OutOfYearRange(0)));
+    fn test_previous_month_rejects_min_year_month() {
+        assert_eq!(
+            YearMonth::MIN.previous_month(),
+            Err(Error::OutOfYearRange(0))
+        );
     }
 
     // 次の年月の前の年月が元の年月に戻ることを確認
@@ -1011,9 +1023,12 @@ mod test_year_month_prev {
     #[case(MIN_YEAR, 1)]
     #[case(2025, 12)]
     #[case(MAX_YEAR, 11)]
-    fn test_prev_of_next_is_identity(#[case] year: i32, #[case] month: u8) -> anyhow::Result<()> {
+    fn test_previous_month_of_next_month_is_identity(
+        #[case] year: i32,
+        #[case] month: u8,
+    ) -> anyhow::Result<()> {
         let ym = YearMonth::new(year, month)?;
-        assert_eq!(ym.next()?.prev()?, ym);
+        assert_eq!(ym.next_month()?.previous_month()?, ym);
         Ok(())
     }
 }
@@ -1923,8 +1938,14 @@ mod test_year_month_min_max {
     // 最小の年月より前と、最大の年月より後の年月を求められないことを確認
     #[test]
     fn test_min_and_max_have_no_outer_neighbors() {
-        assert_eq!(YearMonth::MIN.prev(), Err(Error::OutOfYearRange(0)));
-        assert_eq!(YearMonth::MAX.next(), Err(Error::OutOfYearRange(10000)));
+        assert_eq!(
+            YearMonth::MIN.previous_month(),
+            Err(Error::OutOfYearRange(0))
+        );
+        assert_eq!(
+            YearMonth::MAX.next_month(),
+            Err(Error::OutOfYearRange(10000))
+        );
     }
 
     // 下限と上限およびその内側の年月が、最小の年月以上かつ最大の年月以下であることを確認
