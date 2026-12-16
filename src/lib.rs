@@ -183,7 +183,7 @@ impl YearMonth {
     /// # Ok::<(), year_month::Error>(())
     /// ```
     #[must_use]
-    pub fn year(&self) -> i32 {
+    pub fn year(self) -> i32 {
         self.year
     }
 
@@ -197,7 +197,7 @@ impl YearMonth {
     /// # Ok::<(), year_month::Error>(())
     /// ```
     #[must_use]
-    pub fn month(&self) -> u8 {
+    pub fn month(self) -> u8 {
         self.month
     }
 
@@ -216,7 +216,7 @@ impl YearMonth {
     /// # Ok::<(), year_month::Error>(())
     /// ```
     #[must_use]
-    pub fn time_month(&self) -> Month {
+    pub fn time_month(self) -> Month {
         // 構築処理が月を1から12に制限しているため、変換は失敗しない
         Month::try_from(self.month).expect("month is always between 1 and 12")
     }
@@ -237,7 +237,7 @@ impl YearMonth {
     /// assert_eq!(YearMonth::MAX.next(), Err(year_month::Error::OutOfYearRange(10000)));
     /// # Ok::<(), year_month::Error>(())
     /// ```
-    pub fn next(&self) -> Result<Self> {
+    pub fn next(self) -> Result<Self> {
         self.add_months(1)
     }
 
@@ -257,7 +257,7 @@ impl YearMonth {
     /// assert_eq!(YearMonth::MIN.prev(), Err(year_month::Error::OutOfYearRange(0)));
     /// # Ok::<(), year_month::Error>(())
     /// ```
-    pub fn prev(&self) -> Result<Self> {
+    pub fn prev(self) -> Result<Self> {
         self.add_months(-1)
     }
 
@@ -281,7 +281,7 @@ impl YearMonth {
     /// assert_eq!(YearMonth::MIN.add_months(-1), Err(year_month::Error::OutOfYearRange(0)));
     /// # Ok::<(), year_month::Error>(())
     /// ```
-    pub fn add_months(&self, months: i32) -> Result<Self> {
+    pub fn add_months(self, months: i32) -> Result<Self> {
         Self::from_month_index(self.month_index() + i64::from(months))
     }
 
@@ -300,7 +300,7 @@ impl YearMonth {
     /// # Ok::<(), year_month::Error>(())
     /// ```
     #[must_use]
-    pub fn fiscal_year(&self) -> i32 {
+    pub fn fiscal_year(self) -> i32 {
         if self.month < FISCAL_YEAR_START_MONTH {
             self.year - 1
         } else {
@@ -324,7 +324,7 @@ impl YearMonth {
     /// assert_eq!(ym.fiscal_year_start(), Err(year_month::Error::OutOfYearRange(0)));
     /// # Ok::<(), year_month::Error>(())
     /// ```
-    pub fn fiscal_year_start(&self) -> Result<Self> {
+    pub fn fiscal_year_start(self) -> Result<Self> {
         self.add_months(-self.months_since_fiscal_year_start())
     }
 
@@ -344,7 +344,7 @@ impl YearMonth {
     /// assert_eq!(ym.fiscal_year_end(), Err(year_month::Error::OutOfYearRange(10000)));
     /// # Ok::<(), year_month::Error>(())
     /// ```
-    pub fn fiscal_year_end(&self) -> Result<Self> {
+    pub fn fiscal_year_end(self) -> Result<Self> {
         let months_until_end =
             i32::from(MONTHS_PER_YEAR) - 1 - self.months_since_fiscal_year_start();
         self.add_months(months_until_end)
@@ -367,7 +367,7 @@ impl YearMonth {
     /// assert_eq!(months.last(), Some(&YearMonth::new(2026, 3)?));
     /// # Ok::<(), year_month::Error>(())
     /// ```
-    pub fn fiscal_year_months(&self) -> Result<Months> {
+    pub fn fiscal_year_months(self) -> Result<Months> {
         Ok(Months::new(
             self.fiscal_year_start()?,
             self.fiscal_year_end()?,
@@ -402,7 +402,7 @@ impl YearMonth {
     /// # Ok::<(), year_month::Error>(())
     /// ```
     #[must_use]
-    pub fn months_until(&self, other: YearMonth) -> i32 {
+    pub fn months_until(self, other: YearMonth) -> i32 {
         // 年月は1年1月から9999年12月までに限られ、差の絶対値は119,987以下であるため、
         // i32への変換は失敗しない
         i32::try_from(other.month_index() - self.month_index())
@@ -443,7 +443,7 @@ impl YearMonth {
     /// # Ok::<(), year_month::Error>(())
     /// ```
     #[must_use]
-    pub fn number_of_days(&self) -> u8 {
+    pub fn number_of_days(self) -> u8 {
         self.time_month().length(self.year)
     }
 
@@ -470,11 +470,11 @@ impl YearMonth {
     /// assert!(matches!(result, Err(year_month::Error::ToBeforeFrom)));
     /// # Ok::<(), year_month::Error>(())
     /// ```
-    pub fn months_to(&self, to: YearMonth) -> Result<Months> {
-        if to < *self {
+    pub fn months_to(self, to: YearMonth) -> Result<Months> {
+        if to < self {
             return Err(Error::ToBeforeFrom);
         }
-        Ok(Months::new(*self, to))
+        Ok(Months::new(self, to))
     }
 
     /// この年月から[`YearMonth::MAX`]までを、1か月ずつ走査するイテレーターを返します。
@@ -490,8 +490,8 @@ impl YearMonth {
     /// # Ok::<(), year_month::Error>(())
     /// ```
     #[must_use]
-    pub fn months_to_max(&self) -> Months {
-        Months::new(*self, Self::MAX)
+    pub fn months_to_max(self) -> Months {
+        Months::new(self, Self::MAX)
     }
 
     /// 年月の最初の日付を返します。
@@ -509,7 +509,7 @@ impl YearMonth {
     /// # Ok::<(), year_month::Error>(())
     /// ```
     #[must_use]
-    pub fn first(&self) -> Date {
+    pub fn first(self) -> Date {
         // 構築処理が年と月を有効な範囲に制限しているため、各月の1日は必ず存在する
         Date::from_calendar_date(self.year, self.time_month(), 1)
             .expect("the first day of a valid year and month always exists")
@@ -532,7 +532,7 @@ impl YearMonth {
     /// # Ok::<(), year_month::Error>(())
     /// ```
     #[must_use]
-    pub fn last(&self) -> Date {
+    pub fn last(self) -> Date {
         let days = self.number_of_days();
         // 日数は年と月から求めた値であるため、その月の末日は必ず存在する
         Date::from_calendar_date(self.year, self.time_month(), days)
@@ -555,7 +555,7 @@ impl YearMonth {
     /// # Ok::<(), year_month::Error>(())
     /// ```
     #[must_use]
-    pub fn contains(&self, date: Date) -> bool {
+    pub fn contains(self, date: Date) -> bool {
         self.year == date.year() && self.month == u8::from(date.month())
     }
 
@@ -573,7 +573,7 @@ impl YearMonth {
     /// # Ok::<(), year_month::Error>(())
     /// ```
     #[must_use]
-    pub fn dates(&self) -> Dates {
+    pub fn dates(self) -> Dates {
         Dates::new(self.first(), self.last())
     }
 
@@ -598,8 +598,8 @@ impl YearMonth {
     /// assert!(matches!(result, Err(year_month::Error::ToBeforeFrom)));
     /// # Ok::<(), year_month::Error>(())
     /// ```
-    pub fn dates_to(&self, to: YearMonth) -> Result<Dates> {
-        if to < *self {
+    pub fn dates_to(self, to: YearMonth) -> Result<Dates> {
+        if to < self {
             return Err(Error::ToBeforeFrom);
         }
         Ok(Dates::new(self.first(), to.last()))
@@ -619,7 +619,7 @@ impl YearMonth {
     /// # Ok::<(), year_month::Error>(())
     /// ```
     #[must_use]
-    pub fn dates_to_max(&self) -> Dates {
+    pub fn dates_to_max(self) -> Dates {
         Dates::new(self.first(), Self::MAX.last())
     }
 }
