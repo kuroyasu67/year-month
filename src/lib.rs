@@ -505,11 +505,11 @@ impl YearMonth {
     /// use year_month::YearMonth;
     ///
     /// let ym = YearMonth::new(2025, 2)?;
-    /// assert_eq!(ym.first(), date!(2025 - 02 - 01));
+    /// assert_eq!(ym.first_day(), date!(2025 - 02 - 01));
     /// # Ok::<(), year_month::Error>(())
     /// ```
     #[must_use]
-    pub fn first(self) -> Date {
+    pub fn first_day(self) -> Date {
         // 構築処理が年と月を有効な範囲に制限しているため、各月の1日は必ず存在する
         Date::from_calendar_date(self.year, self.time_month(), 1)
             .expect("the first day of a valid year and month always exists")
@@ -526,13 +526,13 @@ impl YearMonth {
     /// use year_month::YearMonth;
     ///
     /// let ym = YearMonth::new(2025, 2)?;
-    /// assert_eq!(ym.last(), date!(2025 - 02 - 28));
+    /// assert_eq!(ym.last_day(), date!(2025 - 02 - 28));
     /// let ym = YearMonth::new(2024, 2)?;
-    /// assert_eq!(ym.last(), date!(2024 - 02 - 29));
+    /// assert_eq!(ym.last_day(), date!(2024 - 02 - 29));
     /// # Ok::<(), year_month::Error>(())
     /// ```
     #[must_use]
-    pub fn last(self) -> Date {
+    pub fn last_day(self) -> Date {
         let days = self.number_of_days();
         // 日数は年と月から求めた値であるため、その月の末日は必ず存在する
         Date::from_calendar_date(self.year, self.time_month(), days)
@@ -574,7 +574,7 @@ impl YearMonth {
     /// ```
     #[must_use]
     pub fn dates(self) -> Dates {
-        Dates::new(self.first(), self.last())
+        Dates::new(self.first_day(), self.last_day())
     }
 
     /// この年月の最初の日付から、`to`の最後の日付までを、1日ずつ走査するイテレーターを返します。
@@ -602,7 +602,7 @@ impl YearMonth {
         if to < self {
             return Err(Error::ToBeforeFrom);
         }
-        Ok(Dates::new(self.first(), to.last()))
+        Ok(Dates::new(self.first_day(), to.last_day()))
     }
 
     /// この年月の最初の日付から、[`YearMonth::MAX`]の最後の日付である9999年12月31日までを、
@@ -620,7 +620,7 @@ impl YearMonth {
     /// ```
     #[must_use]
     pub fn dates_to_max(self) -> Dates {
-        Dates::new(self.first(), Self::MAX.last())
+        Dates::new(self.first_day(), Self::MAX.last_day())
     }
 }
 
@@ -1183,7 +1183,7 @@ mod test_year_month_months_to_max {
 }
 
 #[cfg(test)]
-mod test_year_month_first {
+mod test_year_month_first_day {
     use super::*;
 
     // 年の下限、通常の年および年の上限で、年月の最初の日付を返すことを確認
@@ -1192,19 +1192,19 @@ mod test_year_month_first {
     #[case((2025, 2), (2025, Month::February))]
     #[case((2025, 12), (2025, Month::December))]
     #[case((MAX_YEAR, 12), (MAX_YEAR, Month::December))]
-    fn test_first_returns_first_day(
+    fn test_first_day_returns_first_date(
         #[case] (year, month): (i32, u8),
         #[case] (expected_year, expected_month): (i32, Month),
     ) -> anyhow::Result<()> {
         let ym = YearMonth::new(year, month)?;
         let expected = Date::from_calendar_date(expected_year, expected_month, 1)?;
-        assert_eq!(ym.first(), expected);
+        assert_eq!(ym.first_day(), expected);
         Ok(())
     }
 }
 
 #[cfg(test)]
-mod test_year_month_last {
+mod test_year_month_last_day {
     use super::*;
 
     // 28日、29日、30日および31日の月と、年の下限および上限で、年月の最後の日付を返すことを確認
@@ -1218,13 +1218,13 @@ mod test_year_month_last {
     #[case((2025, 4), (2025, Month::April, 30))]
     #[case((2025, 11), (2025, Month::November, 30))]
     #[case((MAX_YEAR, 12), (MAX_YEAR, Month::December, 31))]
-    fn test_last_returns_last_day(
+    fn test_last_day_returns_last_date(
         #[case] (year, month): (i32, u8),
         #[case] (expected_year, expected_month, expected_day): (i32, Month, u8),
     ) -> anyhow::Result<()> {
         let ym = YearMonth::new(year, month)?;
         let expected = Date::from_calendar_date(expected_year, expected_month, expected_day)?;
-        assert_eq!(ym.last(), expected);
+        assert_eq!(ym.last_day(), expected);
         Ok(())
     }
 }
@@ -1262,8 +1262,8 @@ mod test_year_month_contains {
         #[case] month: u8,
     ) -> anyhow::Result<()> {
         let ym = YearMonth::new(year, month)?;
-        assert!(ym.contains(ym.first()));
-        assert!(ym.contains(ym.last()));
+        assert!(ym.contains(ym.first_day()));
+        assert!(ym.contains(ym.last_day()));
         Ok(())
     }
 }
@@ -1288,8 +1288,8 @@ mod test_year_month_dates {
         let ym = YearMonth::new(year, month)?;
         let dates: Vec<Date> = ym.dates().collect();
         assert_eq!(dates.len(), expected_len);
-        assert_eq!(dates.first(), Some(&ym.first()));
-        assert_eq!(dates.last(), Some(&ym.last()));
+        assert_eq!(dates.first(), Some(&ym.first_day()));
+        assert_eq!(dates.last(), Some(&ym.last_day()));
         assert!(
             dates
                 .windows(2)
@@ -1319,8 +1319,8 @@ mod test_year_month_dates_to {
         let to = YearMonth::new(to_year, to_month)?;
         let dates: Vec<Date> = from.dates_to(to)?.collect();
         assert_eq!(dates.len(), expected_len);
-        assert_eq!(dates.first(), Some(&from.first()));
-        assert_eq!(dates.last(), Some(&to.last()));
+        assert_eq!(dates.first(), Some(&from.first_day()));
+        assert_eq!(dates.last(), Some(&to.last_day()));
         assert!(
             dates
                 .windows(2)
@@ -1360,7 +1360,7 @@ mod test_year_month_dates_to_max {
         let from = YearMonth::new(MAX_YEAR, month)?;
         let dates: Vec<Date> = from.dates_to_max().collect();
         assert_eq!(dates.len(), expected_len);
-        assert_eq!(dates.first(), Some(&from.first()));
+        assert_eq!(dates.first(), Some(&from.first_day()));
         assert_eq!(
             dates.last(),
             Some(&Date::from_calendar_date(MAX_YEAR, Month::December, 31)?)
@@ -1682,8 +1682,8 @@ mod test_year_month_try_from_date {
         #[case] month: u8,
     ) -> anyhow::Result<()> {
         let ym = YearMonth::new(year, month)?;
-        assert_eq!(YearMonth::try_from(ym.first())?, ym);
-        assert_eq!(YearMonth::try_from(ym.last())?, ym);
+        assert_eq!(YearMonth::try_from(ym.first_day())?, ym);
+        assert_eq!(YearMonth::try_from(ym.last_day())?, ym);
         Ok(())
     }
 }
@@ -2231,8 +2231,8 @@ mod test_dates {
         let backward: Vec<Date> = from.dates_to(to)?.rev().collect();
         forward.reverse();
         assert_eq!(backward, forward);
-        assert_eq!(backward.first(), Some(&to.last()));
-        assert_eq!(backward.last(), Some(&from.first()));
+        assert_eq!(backward.first(), Some(&to.last_day()));
+        assert_eq!(backward.last(), Some(&from.first_day()));
         Ok(())
     }
 

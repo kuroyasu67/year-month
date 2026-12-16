@@ -50,7 +50,7 @@ fn main() -> Result<(), year_month::Error> {
     // 年月の日数と最後の日付を求める
     let february = YearMonth::new(2024, 2)?;
     assert_eq!(february.number_of_days(), 29);
-    assert_eq!(february.last().to_string(), "2024-02-29");
+    assert_eq!(february.last_day().to_string(), "2024-02-29");
 
     Ok(())
 }
