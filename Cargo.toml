@@ -32,8 +32,6 @@ missing_docs = "warn"
 [lints.clippy]
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
-# ドキュメントを日本語で記述するため、英字と日本語が連続する語を識別子と誤認するdoc_markdownを無効にする。
-doc_markdown = "allow"
 dbg_macro = "warn"
 todo = "warn"
 unimplemented = "warn"
