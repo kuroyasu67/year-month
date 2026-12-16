@@ -11,6 +11,8 @@ Supported year-months range from January of year 1 to December of year 9999.
 Because a year-month outside this range cannot be constructed, a value of the `YearMonth` type is always a valid year-month.
 Calculations whose result would be out of range return an error instead of panicking.
 
+The fiscal year follows the Japanese convention: it starts in April, so January through March belong to the previous year's fiscal year.
+
 ## Features
 
 - `serde`: serializes and deserializes `YearMonth` as a string such as `"2025-02"`.
