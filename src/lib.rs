@@ -183,7 +183,7 @@ impl YearMonth {
     /// # Ok::<(), year_month::Error>(())
     /// ```
     #[must_use]
-    pub fn year(self) -> i32 {
+    pub const fn year(self) -> i32 {
         self.year
     }
 
@@ -197,7 +197,7 @@ impl YearMonth {
     /// # Ok::<(), year_month::Error>(())
     /// ```
     #[must_use]
-    pub fn month(self) -> u8 {
+    pub const fn month(self) -> u8 {
         self.month
     }
 
@@ -300,7 +300,7 @@ impl YearMonth {
     /// # Ok::<(), year_month::Error>(())
     /// ```
     #[must_use]
-    pub fn fiscal_year(self) -> i32 {
+    pub const fn fiscal_year(self) -> i32 {
         if self.month < FISCAL_YEAR_START_MONTH {
             self.year - 1
         } else {
@@ -947,6 +947,15 @@ mod test_year_month_accessors {
         assert_eq!(ym.year(), year);
         assert_eq!(ym.month(), month);
         Ok(())
+    }
+
+    // 年と月を返すメソッドを、定数の初期化で評価できることを確認
+    #[test]
+    fn test_accessors_are_evaluable_in_const_context() {
+        const MAX_YEAR_MONTH_YEAR: i32 = YearMonth::MAX.year();
+        const MAX_YEAR_MONTH_MONTH: u8 = YearMonth::MAX.month();
+        assert_eq!(MAX_YEAR_MONTH_YEAR, MAX_YEAR);
+        assert_eq!(MAX_YEAR_MONTH_MONTH, 12);
     }
 }
 
@@ -2443,6 +2452,15 @@ mod test_year_month_fiscal_year {
     ) -> anyhow::Result<()> {
         assert_eq!(YearMonth::new(year, month)?.fiscal_year(), expected);
         Ok(())
+    }
+
+    // 年度を返すメソッドを、定数の初期化で評価できることを確認
+    #[test]
+    fn test_fiscal_year_is_evaluable_in_const_context() {
+        const MIN_FISCAL_YEAR: i32 = YearMonth::MIN.fiscal_year();
+        const MAX_FISCAL_YEAR: i32 = YearMonth::MAX.fiscal_year();
+        assert_eq!(MIN_FISCAL_YEAR, 0);
+        assert_eq!(MAX_FISCAL_YEAR, MAX_YEAR);
     }
 }
 
