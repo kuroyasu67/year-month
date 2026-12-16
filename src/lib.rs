@@ -1,27 +1,27 @@
-//! 年月ライブラリ
+//! A year-month type that does not include a day.
 //!
-//! このクレートは[time](https://crates.io/crates/time)に依存しています。
+//! This crate depends on the [time](https://crates.io/crates/time) crate.
 //!
-//! 年は1年から9999年まで対応しています。
+//! Years from 1 through 9999 are supported.
 //!
-//! 文字列との変換は、ISO 8601の`YYYY-MM`形式に従います。
+//! Conversion to and from strings follows the ISO 8601 `YYYY-MM` format.
 //!
-//! # フィーチャー
+//! # Features
 //!
-//! - `serde`: [`YearMonth`]を`"2025-02"`のような`YYYY-MM`形式の文字列として、
-//!   シリアライズおよびデシリアライズできるようにします。
+//! - `serde`: serializes and deserializes [`YearMonth`] as a string in the `YYYY-MM` format,
+//!   such as `"2025-02"`.
 
 use std::iter::FusedIterator;
 
 use time::{Date, Month};
 
-/// 年月
+/// A year and month, without a day.
 ///
-/// 年は[`MIN_YEAR`]から[`MAX_YEAR`]まで、月は1から12までであることを、
-/// [`YearMonth::new`]などの構築処理が保証します。
-/// フィールドは非公開であるため、範囲外の値を持つ年月を直接構築できません。
+/// Constructors such as [`YearMonth::new`] guarantee that the year is between [`MIN_YEAR`]
+/// and [`MAX_YEAR`] and that the month is between 1 and 12.
+/// Because the fields are private, a year-month with out-of-range values cannot be constructed directly.
 ///
-/// 年月は、年、月の順に比較します。
+/// Year-months are compared by year first, then by month.
 ///
 /// ```compile_fail
 /// use year_month::YearMonth;
@@ -34,11 +34,11 @@ pub struct YearMonth {
     month: u8,
 }
 
-/// 年月操作エラー
+/// An error returned by year-month operations.
 ///
-/// 将来エラーの種類を追加できるように、`#[non_exhaustive]`を付けています。
-/// クレートの外でこのエラーを`match`する場合は、ワイルドカードの腕が必要です。
-/// 次の例は、すべての種類を列挙してもワイルドカードの腕がないため、コンパイルできません。
+/// This enum is `#[non_exhaustive]` so that new kinds of errors can be added in the future.
+/// Matching on it outside this crate requires a wildcard arm.
+/// The following example lists every variant but fails to compile because it has no wildcard arm.
 ///
 /// ```compile_fail
 /// fn describe(error: year_month::Error) -> &'static str {
@@ -56,47 +56,48 @@ pub struct YearMonth {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// 年が[`MIN_YEAR`]から[`MAX_YEAR`]までの範囲外です。
+    /// The year is outside the range from [`MIN_YEAR`] to [`MAX_YEAR`].
     #[error("the year is invalid: {0}")]
     InvalidYear(i32),
-    /// 月が1から12までの範囲外です。
+    /// The month is outside the range from 1 to 12.
     #[error("the month is invalid: {0}")]
     InvalidMonth(u8),
-    /// 文字列が、年と月をハイフンでつないだ形式ではありません。
+    /// The string is not a year and a month joined by a hyphen.
     #[error("the string format is invalid: {0}")]
     InvalidFormat(String),
-    /// 文字列の年の部分を数値に変換できません。
+    /// The year part of the string cannot be converted to a number.
     #[error("the string format of year is invalid: {0}")]
     InvalidYearFormat(String),
-    /// 文字列の月の部分を数値に変換できません。
+    /// The month part of the string cannot be converted to a number.
     #[error("the string format of month is invalid: {0}")]
     InvalidMonthFormat(String),
-    /// 計算した年月の年が範囲外です。
+    /// The year of a calculated year-month is out of range.
     #[error("the year is out of range: {0}")]
     OutOfYearRange(i32),
-    /// 走査の終了の年月が、開始の年月より前です。
+    /// The end year-month of an iteration is before the start year-month.
     #[error("the end year-month is before the start year-month")]
     EndBeforeStart,
 }
 
-/// 年月操作結果
+/// A specialized [`Result`](std::result::Result) type for year-month operations.
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// 年の最小値
+/// The minimum year.
 pub const MIN_YEAR: i32 = 1;
-/// 年の最大値
+/// The maximum year.
 pub const MAX_YEAR: i32 = 9999;
 
-/// 1年の月数
+/// The number of months in a year.
 const MONTHS_PER_YEAR: u8 = 12;
 
-/// 年度が始まる月
+/// The month in which a fiscal year starts.
 ///
-/// 日本の官公庁、学校および多くの企業と同じく、年度は4月に始まり翌年の3月に終わる。
+/// As in Japanese government offices, schools and many companies, a fiscal year starts in April
+/// and ends in March of the following year.
 const FISCAL_YEAR_START_MONTH: u8 = 4;
 
 impl YearMonth {
-    /// 表現できる最小の年月である1年1月
+    /// The smallest representable year-month, January of year 1.
     ///
     /// ```
     /// use year_month::YearMonth;
@@ -109,7 +110,7 @@ impl YearMonth {
         month: 1,
     };
 
-    /// 表現できる最大の年月である9999年12月
+    /// The largest representable year-month, December of year 9999.
     ///
     /// ```
     /// use year_month::YearMonth;
@@ -122,16 +123,16 @@ impl YearMonth {
         month: MONTHS_PER_YEAR,
     };
 
-    /// 年と月から年月を構築します。
+    /// Creates a year-month from a year and a month.
     ///
-    /// 月は1から12までの数値で指定します。
+    /// The month is a number from 1 to 12.
     ///
     /// # Errors
     ///
-    /// - 年が[`MIN_YEAR`]から[`MAX_YEAR`]までの範囲外の場合は、[`Error::InvalidYear`]を返します。
-    /// - 月が1から12までの範囲外の場合は、[`Error::InvalidMonth`]を返します。
+    /// - Returns [`Error::InvalidYear`] if the year is outside the range from [`MIN_YEAR`] to [`MAX_YEAR`].
+    /// - Returns [`Error::InvalidMonth`] if the month is outside the range from 1 to 12.
     ///
-    /// 年と月の両方が範囲外の場合は、[`Error::InvalidYear`]を返します。
+    /// If both the year and the month are out of range, returns [`Error::InvalidYear`].
     ///
     /// ```
     /// use year_month::{self, YearMonth};
@@ -153,11 +154,11 @@ impl YearMonth {
         Ok(Self { year, month })
     }
 
-    /// 年と[`time::Month`]から年月を構築します。
+    /// Creates a year-month from a year and a [`time::Month`].
     ///
     /// # Errors
     ///
-    /// 年が[`MIN_YEAR`]から[`MAX_YEAR`]までの範囲外の場合は、[`Error::InvalidYear`]を返します。
+    /// Returns [`Error::InvalidYear`] if the year is outside the range from [`MIN_YEAR`] to [`MAX_YEAR`].
     ///
     /// ```
     /// use time::Month;
@@ -173,7 +174,7 @@ impl YearMonth {
         Self::new(year, u8::from(month))
     }
 
-    /// 年を返します。
+    /// Returns the year.
     ///
     /// ```
     /// use year_month::YearMonth;
@@ -187,7 +188,7 @@ impl YearMonth {
         self.year
     }
 
-    /// 月を1から12までの数値で返します。
+    /// Returns the month as a number from 1 to 12.
     ///
     /// ```
     /// use year_month::YearMonth;
@@ -201,11 +202,12 @@ impl YearMonth {
         self.month
     }
 
-    /// 月を[`time::Month`]で返します。
+    /// Returns the month as a [`time::Month`].
     ///
     /// # Panics
     ///
-    /// パニックしません。構築処理が年と月を有効な範囲に制限しているため、内部の変換は失敗しません。
+    /// Never panics. The constructors restrict the year and the month to valid ranges,
+    /// so the internal conversion cannot fail.
     ///
     /// ```
     /// use time::Month;
@@ -221,13 +223,13 @@ impl YearMonth {
         Month::try_from(self.month).expect("month is always between 1 and 12")
     }
 
-    /// 次の年月を返します。
+    /// Returns the next year-month.
     ///
-    /// [`YearMonth::add_months`]に1を渡した場合と同じ結果を返します。
+    /// Equivalent to passing 1 to [`YearMonth::add_months`].
     ///
     /// # Errors
     ///
-    /// 9999年12月の次の年月を求めた場合は、[`Error::OutOfYearRange`]を返します。
+    /// Returns [`Error::OutOfYearRange`] when called on December 9999.
     ///
     /// ```
     /// use year_month::{self, YearMonth};
@@ -241,13 +243,13 @@ impl YearMonth {
         self.add_months(1)
     }
 
-    /// 前の年月を返します。
+    /// Returns the previous year-month.
     ///
-    /// [`YearMonth::add_months`]に-1を渡した場合と同じ結果を返します。
+    /// Equivalent to passing -1 to [`YearMonth::add_months`].
     ///
     /// # Errors
     ///
-    /// 1年1月の前の年月を求めた場合は、[`Error::OutOfYearRange`]を返します。
+    /// Returns [`Error::OutOfYearRange`] when called on January of year 1.
     ///
     /// ```
     /// use year_month::{self, YearMonth};
@@ -261,15 +263,15 @@ impl YearMonth {
         self.add_months(-1)
     }
 
-    /// 指定した月数だけ移動した年月を返します。
+    /// Returns the year-month the given number of months away.
     ///
-    /// `months`が正の場合は後の年月、負の場合は前の年月、0の場合は同じ年月を返します。
-    /// [`YearMonth::months_until`]の戻り値を渡すと、その引数に渡した年月が求まります。
+    /// A positive `months` moves forward, a negative one moves backward, and 0 returns the same year-month.
+    /// Passing the value returned by [`YearMonth::months_until`] yields the year-month that was passed to it.
     ///
     /// # Errors
     ///
-    /// 結果が1年1月より前、または9999年12月より後になる場合は、
-    /// 結果の年を持つ[`Error::OutOfYearRange`]を返します。
+    /// Returns [`Error::OutOfYearRange`] holding the resulting year if the result is before
+    /// January of year 1 or after December 9999.
     ///
     /// ```
     /// use year_month::{self, YearMonth};
@@ -285,11 +287,11 @@ impl YearMonth {
         Self::from_month_index(self.month_index() + i64::from(months))
     }
 
-    /// 年月が属する年度を返します。
+    /// Returns the fiscal year to which this year-month belongs.
     ///
-    /// 年度は4月に始まり翌年の3月に終わり、始まりの年で呼びます。
-    /// したがって、1月から3月までの年月は前の年の年度に属します。
-    /// 1年1月から3月までの年月は、0年度に属します。
+    /// A fiscal year starts in April, ends in March of the following year, and is named after the year it starts in.
+    /// Therefore, January through March belong to the fiscal year of the previous year.
+    /// January through March of year 1 belong to fiscal year 0.
     ///
     /// ```
     /// use year_month::YearMonth;
@@ -308,12 +310,12 @@ impl YearMonth {
         }
     }
 
-    /// 年月が属する年度の最初の年月である4月を返します。
+    /// Returns April, the first year-month of the fiscal year to which this year-month belongs.
     ///
     /// # Errors
     ///
-    /// 1年1月から3月までの年月は0年度に属し、その最初の年月である0年4月を表せないため、
-    /// [`Error::OutOfYearRange`]を返します。
+    /// Returns [`Error::OutOfYearRange`] for January through March of year 1, because they belong to
+    /// fiscal year 0, whose first year-month, April of year 0, cannot be represented.
     ///
     /// ```
     /// use year_month::{self, YearMonth};
@@ -328,12 +330,13 @@ impl YearMonth {
         self.add_months(-self.months_since_fiscal_year_start())
     }
 
-    /// 年月が属する年度の最後の年月である翌年の3月を返します。
+    /// Returns March of the following year, the last year-month of the fiscal year to which this
+    /// year-month belongs.
     ///
     /// # Errors
     ///
-    /// 9999年4月から12月までの年月は9999年度に属し、その最後の年月である10000年3月を表せないため、
-    /// [`Error::OutOfYearRange`]を返します。
+    /// Returns [`Error::OutOfYearRange`] for April through December 9999, because they belong to
+    /// fiscal year 9999, whose last year-month, March 10000, cannot be represented.
     ///
     /// ```
     /// use year_month::{self, YearMonth};
@@ -350,12 +353,13 @@ impl YearMonth {
         self.add_months(months_until_end)
     }
 
-    /// 年月が属する年度の4月から翌年の3月までの12か月を走査するイテレーターを返します。
+    /// Returns an iterator over the twelve months, from April through March of the following year,
+    /// of the fiscal year to which this year-month belongs.
     ///
     /// # Errors
     ///
-    /// 年度の最初または最後の年月を表せない場合は、[`Error::OutOfYearRange`]を返します。
-    /// 対象は、1年1月から3月までの年月と、9999年4月から12月までの年月です。
+    /// Returns [`Error::OutOfYearRange`] if the first or last year-month of the fiscal year cannot be represented.
+    /// This applies to January through March of year 1 and to April through December 9999.
     ///
     /// ```
     /// use year_month::YearMonth;
@@ -374,22 +378,24 @@ impl YearMonth {
         ))
     }
 
-    /// 年度の最初の月である4月から、この年月までの月数を返します。
+    /// Returns the number of months from April, the first month of the fiscal year, to this year-month.
     ///
-    /// 4月なら0、翌年の3月なら11を返します。
+    /// Returns 0 for April and 11 for March of the following year.
     fn months_since_fiscal_year_start(self) -> i32 {
         i32::from((self.month + MONTHS_PER_YEAR - FISCAL_YEAR_START_MONTH) % MONTHS_PER_YEAR)
     }
 
-    /// この年月から指定した年月までの月数を返します。
+    /// Returns the number of months from this year-month to `other`.
     ///
-    /// `other`がこの年月より後の場合は正の値、前の場合は負の値、同じ場合は0を返します。
-    /// 戻り値を[`YearMonth::add_months`]に渡すと、`other`が求まります。
-    /// 両端の年月を含めて数える場合は、戻り値に1を加えます。
+    /// The result is positive if `other` is later than this year-month, negative if it is earlier,
+    /// and 0 if they are equal.
+    /// Passing the result to [`YearMonth::add_months`] yields `other`.
+    /// To count both endpoints, add 1 to the result.
     ///
     /// # Panics
     ///
-    /// パニックしません。構築処理が年と月を有効な範囲に制限しているため、内部の変換は失敗しません。
+    /// Never panics. The constructors restrict the year and the month to valid ranges,
+    /// so the internal conversion cannot fail.
     ///
     /// ```
     /// use year_month::YearMonth;
@@ -409,14 +415,14 @@ impl YearMonth {
             .expect("difference between valid year months always fits in i32")
     }
 
-    /// 西暦0年1月を0として数えた月数を返します。
+    /// Returns the number of months counted from January of year 0 as 0.
     fn month_index(self) -> i64 {
         i64::from(self.year) * i64::from(MONTHS_PER_YEAR) + i64::from(self.month) - 1
     }
 
-    /// 西暦0年1月を0として数えた月数から年月を構築します。
+    /// Creates a year-month from the number of months counted from January of year 0 as 0.
     ///
-    /// 年が範囲外の場合は、その年を持つ[`Error::OutOfYearRange`]を返します。
+    /// Returns [`Error::OutOfYearRange`] holding the year if the year is out of range.
     fn from_month_index(index: i64) -> Result<Self> {
         // 月数は年月の月数にi32の値を加算したものであり、
         // 年の絶対値は約1.8億に収まるため、i32への変換は失敗しない
@@ -431,9 +437,9 @@ impl YearMonth {
         Ok(Self { year, month })
     }
 
-    /// 年月の日数を返します。
+    /// Returns the number of days in the month.
     ///
-    /// うるう年の2月は29を返します。
+    /// Returns 29 for February of a leap year.
     ///
     /// ```
     /// use year_month::YearMonth;
@@ -447,13 +453,13 @@ impl YearMonth {
         self.time_month().length(self.year)
     }
 
-    /// この年月から`to`までを、1か月ずつ走査するイテレーターを返します。
+    /// Returns an iterator over the months from this year-month to `to`, one month at a time.
     ///
-    /// この年月と`to`を含みます。
+    /// Both this year-month and `to` are included.
     ///
     /// # Errors
     ///
-    /// `to`がこの年月より前の場合は、[`Error::EndBeforeStart`]を返します。
+    /// Returns [`Error::EndBeforeStart`] if `to` is before this year-month.
     ///
     /// ```
     /// use year_month::{self, YearMonth};
@@ -477,9 +483,9 @@ impl YearMonth {
         Ok(Months::new(self, to))
     }
 
-    /// この年月から[`YearMonth::MAX`]までを、1か月ずつ走査するイテレーターを返します。
+    /// Returns an iterator over the months from this year-month to [`YearMonth::MAX`], one month at a time.
     ///
-    /// この年月と[`YearMonth::MAX`]を含みます。
+    /// Both this year-month and [`YearMonth::MAX`] are included.
     ///
     /// ```
     /// use year_month::YearMonth;
@@ -494,11 +500,12 @@ impl YearMonth {
         Months::new(self, Self::MAX)
     }
 
-    /// 年月の最初の日付を返します。
+    /// Returns the first day of the month.
     ///
     /// # Panics
     ///
-    /// パニックしません。構築処理が年と月を有効な範囲に制限しているため、内部の変換は失敗しません。
+    /// Never panics. The constructors restrict the year and the month to valid ranges,
+    /// so the internal conversion cannot fail.
     ///
     /// ```
     /// use time::macros::date;
@@ -515,11 +522,12 @@ impl YearMonth {
             .expect("the first day of a valid year and month always exists")
     }
 
-    /// 年月の最後の日付を返します。
+    /// Returns the last day of the month.
     ///
     /// # Panics
     ///
-    /// パニックしません。構築処理が年と月を有効な範囲に制限しているため、内部の変換は失敗しません。
+    /// Never panics. The constructors restrict the year and the month to valid ranges,
+    /// so the internal conversion cannot fail.
     ///
     /// ```
     /// use time::macros::date;
@@ -539,9 +547,9 @@ impl YearMonth {
             .expect("the last day of a valid year and month always exists")
     }
 
-    /// 年月が日付を含むかどうかを返します。
+    /// Returns whether this year-month contains the date.
     ///
-    /// 日付の年と月の両方が、この年月と一致する場合に`true`を返します。
+    /// Returns `true` if both the year and the month of the date match this year-month.
     ///
     /// ```
     /// use time::macros::date;
@@ -559,7 +567,7 @@ impl YearMonth {
         self.year == date.year() && self.month == u8::from(date.month())
     }
 
-    /// 年月の最初の日付から最後の日付までを、1日ずつ走査するイテレーターを返します。
+    /// Returns an iterator over the dates from the first day to the last day of the month, one day at a time.
     ///
     /// ```
     /// use time::macros::date;
@@ -577,11 +585,12 @@ impl YearMonth {
         Dates::new(self.first_day(), self.last_day())
     }
 
-    /// この年月の最初の日付から、`to`の最後の日付までを、1日ずつ走査するイテレーターを返します。
+    /// Returns an iterator over the dates from the first day of this year-month to the last day of `to`,
+    /// one day at a time.
     ///
     /// # Errors
     ///
-    /// `to`がこの年月より前の場合は、[`Error::EndBeforeStart`]を返します。
+    /// Returns [`Error::EndBeforeStart`] if `to` is before this year-month.
     ///
     /// ```
     /// use time::macros::date;
@@ -605,8 +614,8 @@ impl YearMonth {
         Ok(Dates::new(self.first_day(), to.last_day()))
     }
 
-    /// この年月の最初の日付から、[`YearMonth::MAX`]の最後の日付である9999年12月31日までを、
-    /// 1日ずつ走査するイテレーターを返します。
+    /// Returns an iterator over the dates from the first day of this year-month to December 31, 9999,
+    /// the last day of [`YearMonth::MAX`], one day at a time.
     ///
     /// ```
     /// use time::macros::date;
@@ -627,16 +636,16 @@ impl YearMonth {
 impl std::str::FromStr for YearMonth {
     type Err = Error;
 
-    /// ISO 8601の`YYYY-MM`形式の文字列から年月を構築します。
+    /// Parses a year-month from a string in the ISO 8601 `YYYY-MM` format.
     ///
-    /// 年は4桁、月は2桁のASCII数字で、ハイフンでつないだ文字列だけを受け付けます。
+    /// Only a four-digit year and a two-digit month in ASCII digits, joined by a hyphen, are accepted.
     ///
     /// # Errors
     ///
-    /// - ハイフンがない場合は、[`Error::InvalidFormat`]を返します。
-    /// - 年の部分が4桁の数字でない場合は、[`Error::InvalidYearFormat`]を返します。
-    /// - 月の部分が2桁の数字でない場合は、[`Error::InvalidMonthFormat`]を返します。
-    /// - 年または月の値が範囲外の場合は、[`Error::InvalidYear`]または[`Error::InvalidMonth`]を返します。
+    /// - Returns [`Error::InvalidFormat`] if there is no hyphen.
+    /// - Returns [`Error::InvalidYearFormat`] if the year part is not four digits.
+    /// - Returns [`Error::InvalidMonthFormat`] if the month part is not two digits.
+    /// - Returns [`Error::InvalidYear`] or [`Error::InvalidMonth`] if the year or the month is out of range.
     ///
     /// ```
     /// use std::str::FromStr as _;
@@ -660,14 +669,15 @@ impl std::str::FromStr for YearMonth {
     }
 }
 
-/// ISO 8601の年月の表記における年の桁数
+/// The number of digits of the year in the ISO 8601 year-month notation.
 const YEAR_DIGITS: usize = 4;
-/// ISO 8601の年月の表記における月の桁数
+/// The number of digits of the month in the ISO 8601 year-month notation.
 const MONTH_DIGITS: usize = 2;
 
-/// 指定した桁数のASCII数字だけからなる文字列を数値に変換します。
+/// Converts a string consisting only of the given number of ASCII digits to a number.
 ///
-/// 桁数が異なる場合、または符号や空白などの数字以外の文字を含む場合は`None`を返します。
+/// Returns `None` if the number of digits differs, or if the string contains a non-digit
+/// character such as a sign or a space.
 fn parse_fixed_digits<T: std::str::FromStr>(s: &str, digits: usize) -> Option<T> {
     if s.len() != digits || !s.bytes().all(|b| b.is_ascii_digit()) {
         return None;
@@ -678,12 +688,12 @@ fn parse_fixed_digits<T: std::str::FromStr>(s: &str, digits: usize) -> Option<T>
 impl TryFrom<Date> for YearMonth {
     type Error = Error;
 
-    /// 日付から、その日付を含む年月を構築します。
+    /// Creates the year-month that contains the date.
     ///
     /// # Errors
     ///
-    /// 日付の年が[`MIN_YEAR`]から[`MAX_YEAR`]までの範囲外の場合は、
-    /// [`Error::InvalidYear`]を返します。
+    /// Returns [`Error::InvalidYear`] if the year of the date is outside the range from [`MIN_YEAR`]
+    /// to [`MAX_YEAR`].
     ///
     /// ```
     /// use time::macros::date;
@@ -701,9 +711,9 @@ impl TryFrom<Date> for YearMonth {
 }
 
 impl std::fmt::Display for YearMonth {
-    /// ISO 8601の`YYYY-MM`形式で出力します。
+    /// Formats the year-month in the ISO 8601 `YYYY-MM` format.
     ///
-    /// 年を4桁、月を2桁にゼロ埋めします。
+    /// The year is zero-padded to four digits and the month to two digits.
     ///
     /// ```
     /// use year_month::YearMonth;
@@ -728,14 +738,14 @@ mod serde_impl {
     use super::YearMonth;
 
     impl Serialize for YearMonth {
-        /// `YYYY-MM`形式の文字列としてシリアライズします。
+        /// Serializes the year-month as a string in the `YYYY-MM` format.
         fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
             serializer.collect_str(self)
         }
     }
 
     impl<'de> Deserialize<'de> for YearMonth {
-        /// `YYYY-MM`形式の文字列からデシリアライズします。
+        /// Deserializes a year-month from a string in the `YYYY-MM` format.
         fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
             deserializer.deserialize_str(YearMonthVisitor)
         }
@@ -756,16 +766,17 @@ mod serde_impl {
     }
 }
 
-/// 年月を1か月ずつ走査するイテレーター
+/// An iterator over year-months, one month at a time.
 ///
-/// [`YearMonth::months_to`]、[`YearMonth::months_to_max`]および[`YearMonth::fiscal_year_months`]が返します。
-/// 開始と終了の年月を含めて走査します。
-/// [`DoubleEndedIterator`]を実装しているため、[`Iterator::rev`]で逆順にも走査できます。
+/// Returned by [`YearMonth::months_to`], [`YearMonth::months_to_max`] and
+/// [`YearMonth::fiscal_year_months`].
+/// Both the start and the end year-months are included.
+/// Because it implements [`DoubleEndedIterator`], it can also iterate in reverse with [`Iterator::rev`].
 #[derive(Debug, Clone)]
 pub struct Months {
-    /// 次に先頭から返す年月の月数
+    /// The month index of the next year-month to return from the front.
     front: i64,
-    /// 次に末尾から返す年月の月数
+    /// The month index of the next year-month to return from the back.
     back: i64,
 }
 
@@ -817,16 +828,16 @@ impl ExactSizeIterator for Months {}
 
 impl FusedIterator for Months {}
 
-/// 日付を1日ずつ走査するイテレーター
+/// An iterator over dates, one day at a time.
 ///
-/// [`YearMonth::dates`]、[`YearMonth::dates_to`]および[`YearMonth::dates_to_max`]が返します。
-/// 開始と終了の日付を含めて走査します。
-/// [`DoubleEndedIterator`]を実装しているため、[`Iterator::rev`]で逆順にも走査できます。
+/// Returned by [`YearMonth::dates`], [`YearMonth::dates_to`] and [`YearMonth::dates_to_max`].
+/// Both the start and the end dates are included.
+/// Because it implements [`DoubleEndedIterator`], it can also iterate in reverse with [`Iterator::rev`].
 #[derive(Debug, Clone)]
 pub struct Dates {
-    /// 次に先頭から返す日付のユリウス日
+    /// The Julian day of the next date to return from the front.
     front: i32,
-    /// 次に末尾から返す日付のユリウス日
+    /// The Julian day of the next date to return from the back.
     back: i32,
 }
 
@@ -878,9 +889,9 @@ impl ExactSizeIterator for Dates {}
 
 impl FusedIterator for Dates {}
 
-/// 先頭と末尾の位置から、イテレーターに残っている要素数を返します。
+/// Returns the number of elements remaining in an iterator from its front and back positions.
 ///
-/// 末尾が先頭より前にある場合は、走査を終えているため0を返します。
+/// Returns 0 if the back is before the front, because the iteration has finished.
 fn remaining_len(front: i64, back: i64) -> usize {
     if back < front {
         return 0;
