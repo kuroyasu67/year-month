@@ -1,19 +1,23 @@
 # year-month
 
-`year-month`は、日付を含まない「年月」を扱うRustのライブラリです。
-年月の計算、日付との変換および年月や日付の走査をまとめて提供します。
+English | [日本語](https://github.com/kuroyasu67/year-month/blob/main/README.ja.md)
 
-日付は、[time](https://crates.io/crates/time)クレートを使用して計算しています。
+`year-month` is a Rust library for working with a year and month, without a day.
+It provides arithmetic on year-months, conversion to and from dates, and iteration over year-months and dates.
 
-扱える年月は、1年1月から9999年12月までです。
-範囲外の年月は作れないため、`YearMonth`型の値は常に有効な年月であることを保証します。
-範囲外の年月になる計算は、`panic`せずにエラーを返します。
+Date calculations are performed with the [time](https://crates.io/crates/time) crate.
 
-## フィーチャー
+Supported year-months range from January of year 1 to December of year 9999.
+Because a year-month outside this range cannot be constructed, a value of type `YearMonth` is always a valid year-month.
+Calculations that would leave this range return an error instead of panicking.
 
-- `serde`フィーチャーを有効にすると、`YearMonth`を`"2025-02"`の形の文字列としてシリアライズおよびデシリアライズできます。
+The fiscal year follows the Japanese convention: it starts in April, so January through March belong to the previous year's fiscal year.
 
-## 使用例
+## Features
+
+- `serde`: serializes and deserializes `YearMonth` as a string such as `"2025-02"`.
+
+## Example
 
 ```rust
 use std::str::FromStr as _;
@@ -23,23 +27,23 @@ use year_month::YearMonth;
 fn main() -> Result<(), year_month::Error> {
     let ym = YearMonth::from_str("2025-11")?;
 
-    // 3か月後の年月を求める
+    // Get the year-month three months later.
     assert_eq!(ym.add_months(3)?.to_string(), "2026-02");
 
-    // 負の月数を渡して、3か月前の年月を求める
+    // Pass a negative number of months to get the year-month three months earlier.
     assert_eq!(ym.add_months(-3)?.to_string(), "2025-08");
 
-    // 年月が属する年度を求める
+    // Get the fiscal year to which the year-month belongs.
     assert_eq!(YearMonth::new(2026, 1)?.fiscal_year(), 2025);
 
-    // 2025年11月から2026年1月までを走査する
+    // Iterate from November 2025 through January 2026.
     let months: Vec<String> = ym
         .months_to(YearMonth::new(2026, 1)?)?
         .map(|ym| ym.to_string())
         .collect();
     assert_eq!(months, ["2025-11", "2025-12", "2026-01"]);
 
-    // 年月の日数と最後の日付を求める
+    // Get the number of days in the month and its last day.
     let february = YearMonth::new(2024, 2)?;
     assert_eq!(february.days_in_month(), 29);
     assert_eq!(february.last_day().to_string(), "2024-02-29");
@@ -48,30 +52,30 @@ fn main() -> Result<(), year_month::Error> {
 }
 ```
 
-## ライセンス
+## License
 
-`year-month`は、[MIT License](LICENSE-MIT)または[Apache License 2.0](LICENSE-APACHE)のどちらかを選んで利用できます。
+`year-month` is licensed under either the [MIT License](LICENSE-MIT) or the [Apache License 2.0](LICENSE-APACHE), at your option.
 
-## 開発
+## Development
 
-開発に使うツールと手順は、[開発の手引き](docs/development.md)を参照してください。
+The tools and procedures for development are described in the [development guide](docs/development.md) (in Japanese).
 
-## 履歴
+## Changelog
 
 - v0.1.0
   - 2026-12-11
 - v0.2.0
   - 2026-12-15
-  - `add_months`メソッドの引数`months`を`u32`型から`i32`型に変更し、負の値を渡すと前の年月を返すように変更
-  - 上記変更により、不要になった`sub_months`メソッドを削除
+  - Changed the `months` parameter of `add_months` from `u32` to `i32`; a negative value returns an earlier year-month.
+  - Removed `sub_months`, which the change above made unnecessary.
 - v0.3.0
   - 2026-12-16
-  - `iter`メソッドを、指定した年月まで走査する`months_to`メソッドと、`YearMonth::MAX`まで走査する`months_to_max`メソッドに分割
-  - `dates_to_year_month`メソッドを、指定した年月の末日まで走査する`dates_to`メソッドと、9999年12月31日まで走査する`dates_to_max`メソッドに分割
-  - イテレーター型の名前を、`YearMonthIterator`から`Months`に、`DateIterator`から`Dates`に変更
-  - `next`メソッドの名前を`next_month`に、`prev`メソッドの名前を`previous_month`に変更
-  - `first`メソッドの名前を`first_day`に、`last`メソッドの名前を`last_day`に変更
-  - `number_of_days`メソッドの名前を`days_in_month`に変更
-  - `Error::ToBeforeFrom`の名前を`Error::EndBeforeStart`に変更
-  - `YearMonth`の公開メソッドが、`&self`の代わりに`self`を受け取るように変更
-  - `year`、`month`および`fiscal_year`メソッドを`const fn`にして、定数の初期化で使えるように変更
+  - Split `iter` into `months_to`, which iterates up to a given year-month, and `months_to_max`, which iterates up to `YearMonth::MAX`.
+  - Split `dates_to_year_month` into `dates_to`, which iterates up to the last day of a given year-month, and `dates_to_max`, which iterates up to December 31, 9999.
+  - Renamed the iterator types `YearMonthIterator` to `Months` and `DateIterator` to `Dates`.
+  - Renamed `next` to `next_month` and `prev` to `previous_month`.
+  - Renamed `first` to `first_day` and `last` to `last_day`.
+  - Renamed `number_of_days` to `days_in_month`.
+  - Renamed `Error::ToBeforeFrom` to `Error::EndBeforeStart`.
+  - Public methods of `YearMonth` now take `self` instead of `&self`.
+  - Made `year`, `month` and `fiscal_year` `const fn` so that they can be used to initialize constants.
