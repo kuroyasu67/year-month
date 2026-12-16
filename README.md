@@ -42,7 +42,7 @@ fn main() -> Result<(), year_month::Error> {
 
     // 2025年11月から2026年1月までを走査する
     let months: Vec<String> = ym
-        .iter(Some(YearMonth::new(2026, 1)?))?
+        .months_to(YearMonth::new(2026, 1)?)?
         .map(|ym| ym.to_string())
         .collect();
     assert_eq!(months, ["2025-11", "2025-12", "2026-01"]);
