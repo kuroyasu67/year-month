@@ -577,10 +577,7 @@ impl YearMonth {
         DateIterator::new(self.first(), self.last())
     }
 
-    /// この年月の最初の日付から、指定した年月の最後の日付までを、1日ずつ走査するイテレーターを返します。
-    ///
-    /// `to`に`Some`を渡した場合は、その年月の最後の日付までを走査します。
-    /// `None`を渡した場合は、[`YearMonth::MAX`]の最後の日付である9999年12月31日までを走査します。
+    /// この年月の最初の日付から、`to`の最後の日付までを、1日ずつ走査するイテレーターを返します。
     ///
     /// # Errors
     ///
@@ -592,27 +589,38 @@ impl YearMonth {
     ///
     /// let from = YearMonth::new(2025, 2)?;
     /// let to = YearMonth::new(2025, 3)?;
-    /// let dates: Vec<_> = from.dates_to_year_month(Some(to))?.collect();
+    /// let dates: Vec<_> = from.dates_to(to)?.collect();
     /// assert_eq!(dates.len(), 59);
     /// assert_eq!(dates.first(), Some(&date!(2025 - 02 - 01)));
     /// assert_eq!(dates.last(), Some(&date!(2025 - 03 - 31)));
     ///
-    /// let from = YearMonth::new(9999, 12)?;
-    /// let dates: Vec<_> = from.dates_to_year_month(None)?.collect();
-    /// assert_eq!(dates.last(), Some(&date!(9999 - 12 - 31)));
-    ///
-    /// let result = to.dates_to_year_month(Some(YearMonth::new(2025, 2)?));
+    /// let result = to.dates_to(from);
     /// assert!(matches!(result, Err(year_month::Error::ToBeforeFrom)));
     /// # Ok::<(), year_month::Error>(())
     /// ```
-    pub fn dates_to_year_month(&self, to: Option<YearMonth>) -> Result<DateIterator> {
-        if let Some(to) = to
-            && to < *self
-        {
+    pub fn dates_to(&self, to: YearMonth) -> Result<DateIterator> {
+        if to < *self {
             return Err(Error::ToBeforeFrom);
         }
-        let end = to.unwrap_or(Self::MAX).last();
-        Ok(DateIterator::new(self.first(), end))
+        Ok(DateIterator::new(self.first(), to.last()))
+    }
+
+    /// この年月の最初の日付から、[`YearMonth::MAX`]の最後の日付である9999年12月31日までを、
+    /// 1日ずつ走査するイテレーターを返します。
+    ///
+    /// ```
+    /// use time::macros::date;
+    /// use year_month::YearMonth;
+    ///
+    /// let from = YearMonth::new(9999, 12)?;
+    /// let dates: Vec<_> = from.dates_to_max().collect();
+    /// assert_eq!(dates.len(), 31);
+    /// assert_eq!(dates.last(), Some(&date!(9999 - 12 - 31)));
+    /// # Ok::<(), year_month::Error>(())
+    /// ```
+    #[must_use]
+    pub fn dates_to_max(&self) -> DateIterator {
+        DateIterator::new(self.first(), Self::MAX.last())
     }
 }
 
@@ -1276,23 +1284,23 @@ mod test_year_month_dates {
 }
 
 #[cfg(test)]
-mod test_year_month_dates_to_year_month {
+mod test_year_month_dates_to {
     use super::*;
 
-    // 終了の年月を指定した場合、開始の年月の初日から終了の年月の末日までを過不足なく返すことを確認
+    // 開始の年月の初日から終了の年月の末日までを過不足なく返すことを確認
     #[rstest::rstest]
     #[case((2025, 2), (2025, 2), 28)]
     #[case((2025, 2), (2025, 3), 59)]
     #[case((2023, 12), (2024, 2), 91)]
     #[case((MAX_YEAR, 12), (MAX_YEAR, 12), 31)]
-    fn test_dates_to_year_month_yields_exact_range(
+    fn test_dates_to_yields_exact_range(
         #[case] (from_year, from_month): (i32, u8),
         #[case] (to_year, to_month): (i32, u8),
         #[case] expected_len: usize,
     ) -> anyhow::Result<()> {
         let from = YearMonth::new(from_year, from_month)?;
         let to = YearMonth::new(to_year, to_month)?;
-        let dates: Vec<Date> = from.dates_to_year_month(Some(to))?.collect();
+        let dates: Vec<Date> = from.dates_to(to)?.collect();
         assert_eq!(dates.len(), expected_len);
         assert_eq!(dates.first(), Some(&from.first()));
         assert_eq!(dates.last(), Some(&to.last()));
@@ -1304,16 +1312,36 @@ mod test_year_month_dates_to_year_month {
         Ok(())
     }
 
-    // 終了の年月を指定しない場合、9999年12月31日まで走査して終了することを確認
+    // 終了の年月が開始の年月より前の場合、エラーを返すことを確認
+    #[rstest::rstest]
+    #[case((2025, 2), (2025, 1))]
+    #[case((2025, 1), (2024, 12))]
+    #[case((MIN_YEAR, 2), (MIN_YEAR, 1))]
+    fn test_dates_to_rejects_to_before_from(
+        #[case] (from_year, from_month): (i32, u8),
+        #[case] (to_year, to_month): (i32, u8),
+    ) -> anyhow::Result<()> {
+        let from = YearMonth::new(from_year, from_month)?;
+        let to = YearMonth::new(to_year, to_month)?;
+        assert!(matches!(from.dates_to(to), Err(Error::ToBeforeFrom)));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_dates_to_max {
+    use super::*;
+
+    // 9999年12月31日まで走査して終了することを確認
     #[rstest::rstest]
     #[case(11, 61)]
     #[case(12, 31)]
-    fn test_dates_to_year_month_yields_until_max_date(
+    fn test_dates_to_max_yields_until_max_date(
         #[case] month: u8,
         #[case] expected_len: usize,
     ) -> anyhow::Result<()> {
         let from = YearMonth::new(MAX_YEAR, month)?;
-        let dates: Vec<Date> = from.dates_to_year_month(None)?.collect();
+        let dates: Vec<Date> = from.dates_to_max().collect();
         assert_eq!(dates.len(), expected_len);
         assert_eq!(dates.first(), Some(&from.first()));
         assert_eq!(
@@ -1323,21 +1351,19 @@ mod test_year_month_dates_to_year_month {
         Ok(())
     }
 
-    // 終了の年月が開始の年月より前の場合、エラーを返すことを確認
-    #[rstest::rstest]
-    #[case((2025, 2), (2025, 1))]
-    #[case((2025, 1), (2024, 12))]
-    #[case((MIN_YEAR, 2), (MIN_YEAR, 1))]
-    fn test_dates_to_year_month_rejects_to_before_from(
-        #[case] (from_year, from_month): (i32, u8),
-        #[case] (to_year, to_month): (i32, u8),
-    ) -> anyhow::Result<()> {
-        let from = YearMonth::new(from_year, from_month)?;
-        let to = YearMonth::new(to_year, to_month)?;
-        assert!(matches!(
-            from.dates_to_year_month(Some(to)),
-            Err(Error::ToBeforeFrom)
-        ));
+    // 最小の年月から走査した場合、1年1月1日から9999年12月31日までのすべての日付を返すことを確認
+    #[test]
+    fn test_dates_to_max_yields_all_dates_from_min() -> anyhow::Result<()> {
+        let mut iter = YearMonth::MIN.dates_to_max();
+        assert_eq!(iter.len(), 3_652_059);
+        assert_eq!(
+            iter.next(),
+            Some(Date::from_calendar_date(MIN_YEAR, Month::January, 1)?)
+        );
+        assert_eq!(
+            iter.next_back(),
+            Some(Date::from_calendar_date(MAX_YEAR, Month::December, 31)?)
+        );
         Ok(())
     }
 }
@@ -2181,8 +2207,8 @@ mod test_date_iterator {
     ) -> anyhow::Result<()> {
         let from = YearMonth::new(from.0, from.1)?;
         let to = YearMonth::new(to.0, to.1)?;
-        let mut forward: Vec<Date> = from.dates_to_year_month(Some(to))?.collect();
-        let backward: Vec<Date> = from.dates_to_year_month(Some(to))?.rev().collect();
+        let mut forward: Vec<Date> = from.dates_to(to)?.collect();
+        let backward: Vec<Date> = from.dates_to(to)?.rev().collect();
         forward.reverse();
         assert_eq!(backward, forward);
         assert_eq!(backward.first(), Some(&to.last()));
@@ -2227,7 +2253,7 @@ mod test_date_iterator {
     ) -> anyhow::Result<()> {
         let from = YearMonth::new(from.0, from.1)?;
         let to = YearMonth::new(to.0, to.1)?;
-        let iter = from.dates_to_year_month(Some(to))?;
+        let iter = from.dates_to(to)?;
         assert_eq!(iter.len(), expected);
         assert_eq!(iter.size_hint(), (expected, Some(expected)));
         assert_eq!(iter.count(), expected);
