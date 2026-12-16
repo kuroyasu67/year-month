@@ -2,19 +2,11 @@
 
 `year-month`は、日付を含まない「年月」を扱うRustのライブラリです。
 年月の計算、日付との変換および年月や日付の走査をまとめて提供します。
-日付の計算には[time](https://crates.io/crates/time)クレートを使います。
+
+日付は、[time](https://crates.io/crates/time)クレートを使用して計算しています。
 
 扱える年月は、1年1月から9999年12月までです。
-範囲外の年月は作れないため、`YearMonth`型の値は常に有効な年月を表します。
-
-## できること
-
-- 年月の構築と変換: 年と月の数値、`time::Month`、`time::Date`およびISO 8601の`YYYY-MM`形式の文字列から年月を作ります。
-  文字列への変換も`YYYY-MM`形式です。
-- 年月の計算: 月数の加算と減算、2つの年月の間の月数、年月の日数、最初と最後の日付を求めます。
-- 走査: 年月を1か月ずつ、または日付を1日ずつ走査するイテレーターを返します。逆順にも走査できます。
-- 年度: 4月に始まり翌年の3月に終わる年度について、年月が属する年度、年度の最初と最後の年月および年度の12か月を求めます。
-
+範囲外の年月は作れないため、`YearMonth`型の値は常に有効な年月であることを保証します。
 範囲外の年月になる計算は、`panic`せずにエラーを返します。
 
 ## フィーチャー
@@ -72,3 +64,14 @@ fn main() -> Result<(), year_month::Error> {
   - 2026-12-15
   - `add_months`メソッドの引数`months`を`u32`型から`i32`型に変更し、負の値を渡すと前の年月を返すように変更
   - 上記変更により、不要になった`sub_months`メソッドを削除
+- v0.3.0
+  - 2026-12-16
+  - `iter`メソッドを、指定した年月まで走査する`months_to`メソッドと、`YearMonth::MAX`まで走査する`months_to_max`メソッドに分割
+  - `dates_to_year_month`メソッドを、指定した年月の末日まで走査する`dates_to`メソッドと、9999年12月31日まで走査する`dates_to_max`メソッドに分割
+  - イテレーター型の名前を、`YearMonthIterator`から`Months`に、`DateIterator`から`Dates`に変更
+  - `next`メソッドの名前を`next_month`に、`prev`メソッドの名前を`previous_month`に変更
+  - `first`メソッドの名前を`first_day`に、`last`メソッドの名前を`last_day`に変更
+  - `number_of_days`メソッドの名前を`days_in_month`に変更
+  - `Error::ToBeforeFrom`の名前を`Error::EndBeforeStart`に変更
+  - `YearMonth`の公開メソッドが、`&self`の代わりに`self`を受け取るように変更
+  - `year`、`month`および`fiscal_year`メソッドを`const fn`にして、定数の初期化で使えるように変更

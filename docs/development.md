@@ -26,7 +26,7 @@
 ## Gitフック
 
 `gitleaks`と`actionlint`は、コンテナのイメージで実行する（`gitleaks-docker`と`actionlint-docker`）。
-したがって、開発者の環境には、`docker`コマンドが必要である。
+したがって、開発環境で`docker`コマンドを実行できなければならない。
 Podmanを使う場合は、Podmanが提供するDocker互換の`docker`コマンドを導入する。
 
 ## よく使うコマンド
