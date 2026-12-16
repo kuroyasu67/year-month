@@ -1,27 +1,10 @@
 # 開発の手引き
 
-本文書は、ソフトウェア開発標準が「リポジトリの文書で定めること」とする事項を定める。
-本文書に記述しない事項は、ソフトウェア開発標準に従う。
-
-## リポジトリの種類
-
-`year-month`は、crates.ioに公開するライブラリである。
-統合テストとコンテナを持たない。
-バージョンを代表するクレートは`year-month`である。
-
 ## Rustのバージョン
 
 - 開発とCIで使うツールチェーンは、`rust-toolchain.toml`の`channel`で固定する。
-- MSRVは、`Cargo.toml`の`rust-version`に記述し、ビルドできる最も古いバージョンとする。
+- MSRV（Minimum Supported Rust Version）を`Cargo.toml`の`rust-version`に記述し、ビルドできる最も古いバージョンとする。
 - CIの`msrv`ジョブが、MSRVのツールチェーンでビルドできることを確かめる。
-
-## リンターの設定
-
-ソフトウェア開発標準が示すライブラリ向けのリンターの設定から、次を変更した。
-
-- `clippy::iter_not_returning_iterator`を、`YearMonth::iter`に限って抑制する。
-  `iter`は`Result`でイテレーターを返すため、このリンターに指摘される。
-  公開しているAPIの名前を変えるかどうかは、別の変更で判断する。
 
 ## 開発に使うツール
 
@@ -42,7 +25,7 @@
 
 ## Gitフック
 
-`gitleaks`と`actionlint`のフックは、ソフトウェア開発標準のとおり、コンテナのイメージで実行する（`gitleaks-docker`と`actionlint-docker`）。
+`gitleaks`と`actionlint`は、コンテナのイメージで実行する（`gitleaks-docker`と`actionlint-docker`）。
 したがって、開発者の環境には、`docker`コマンドが必要である。
 Podmanを使う場合は、Podmanが提供するDocker互換の`docker`コマンドを導入する。
 

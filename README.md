@@ -42,15 +42,15 @@ fn main() -> Result<(), year_month::Error> {
 
     // 2025年11月から2026年1月までを走査する
     let months: Vec<String> = ym
-        .iter(Some(YearMonth::new(2026, 1)?))?
+        .months_to(YearMonth::new(2026, 1)?)?
         .map(|ym| ym.to_string())
         .collect();
     assert_eq!(months, ["2025-11", "2025-12", "2026-01"]);
 
     // 年月の日数と最後の日付を求める
     let february = YearMonth::new(2024, 2)?;
-    assert_eq!(february.number_of_days(), 29);
-    assert_eq!(february.last().to_string(), "2024-02-29");
+    assert_eq!(february.days_in_month(), 29);
+    assert_eq!(february.last_day().to_string(), "2024-02-29");
 
     Ok(())
 }
