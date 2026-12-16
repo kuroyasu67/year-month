@@ -438,12 +438,12 @@ impl YearMonth {
     /// ```
     /// use year_month::YearMonth;
     ///
-    /// assert_eq!(YearMonth::new(2025, 2)?.number_of_days(), 28);
-    /// assert_eq!(YearMonth::new(2024, 2)?.number_of_days(), 29);
+    /// assert_eq!(YearMonth::new(2025, 2)?.days_in_month(), 28);
+    /// assert_eq!(YearMonth::new(2024, 2)?.days_in_month(), 29);
     /// # Ok::<(), year_month::Error>(())
     /// ```
     #[must_use]
-    pub fn number_of_days(self) -> u8 {
+    pub fn days_in_month(self) -> u8 {
         self.time_month().length(self.year)
     }
 
@@ -533,7 +533,7 @@ impl YearMonth {
     /// ```
     #[must_use]
     pub fn last_day(self) -> Date {
-        let days = self.number_of_days();
+        let days = self.days_in_month();
         // 日数は年と月から求めた値であるため、その月の末日は必ず存在する
         Date::from_calendar_date(self.year, self.time_month(), days)
             .expect("the last day of a valid year and month always exists")
@@ -1034,7 +1034,7 @@ mod test_year_month_previous_month {
 }
 
 #[cfg(test)]
-mod test_year_month_number_of_days {
+mod test_year_month_days_in_month {
     use super::*;
 
     // うるう年でない年で、各月の日数を返すことを確認
@@ -1051,11 +1051,8 @@ mod test_year_month_number_of_days {
     #[case(10, 31)]
     #[case(11, 30)]
     #[case(12, 31)]
-    fn test_number_of_days_per_month(
-        #[case] month: u8,
-        #[case] expected: u8,
-    ) -> anyhow::Result<()> {
-        assert_eq!(YearMonth::new(2025, month)?.number_of_days(), expected);
+    fn test_days_in_month_per_month(#[case] month: u8, #[case] expected: u8) -> anyhow::Result<()> {
+        assert_eq!(YearMonth::new(2025, month)?.days_in_month(), expected);
         Ok(())
     }
 
@@ -1070,11 +1067,11 @@ mod test_year_month_number_of_days {
     #[case(2100, 28)]
     #[case(9996, 29)]
     #[case(MAX_YEAR, 28)]
-    fn test_number_of_days_follows_leap_year_rule(
+    fn test_days_in_month_follows_leap_year_rule(
         #[case] year: i32,
         #[case] expected: u8,
     ) -> anyhow::Result<()> {
-        assert_eq!(YearMonth::new(year, 2)?.number_of_days(), expected);
+        assert_eq!(YearMonth::new(year, 2)?.days_in_month(), expected);
         Ok(())
     }
 }
@@ -2300,7 +2297,7 @@ mod test_dates {
     #[case(YearMonth::MAX)]
     fn test_dates_is_fused(#[case] ym: YearMonth) {
         let mut iter = ym.dates();
-        assert_eq!(iter.by_ref().count(), usize::from(ym.number_of_days()));
+        assert_eq!(iter.by_ref().count(), usize::from(ym.days_in_month()));
         for _ in 0..2 {
             assert_eq!(iter.next(), None);
             assert_eq!(iter.next_back(), None);
