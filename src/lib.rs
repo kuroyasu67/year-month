@@ -49,7 +49,7 @@ pub struct YearMonth {
 ///         year_month::Error::InvalidYearFormat(_) => "year format",
 ///         year_month::Error::InvalidMonthFormat(_) => "month format",
 ///         year_month::Error::OutOfYearRange(_) => "out of range",
-///         year_month::Error::ToBeforeFrom => "to before from",
+///         year_month::Error::EndBeforeStart => "end before start",
 ///     }
 /// }
 /// ```
@@ -76,7 +76,7 @@ pub enum Error {
     OutOfYearRange(i32),
     /// 走査の終了の年月が、開始の年月より前である。
     #[error("the end year-month is before the start year-month")]
-    ToBeforeFrom,
+    EndBeforeStart,
 }
 
 /// 年月操作結果
@@ -453,7 +453,7 @@ impl YearMonth {
     ///
     /// # Errors
     ///
-    /// `to`がこの年月より前の場合は、[`Error::ToBeforeFrom`]を返します。
+    /// `to`がこの年月より前の場合は、[`Error::EndBeforeStart`]を返します。
     ///
     /// ```
     /// use year_month::{self, YearMonth};
@@ -467,12 +467,12 @@ impl YearMonth {
     /// );
     ///
     /// let result = to.months_to(from);
-    /// assert!(matches!(result, Err(year_month::Error::ToBeforeFrom)));
+    /// assert!(matches!(result, Err(year_month::Error::EndBeforeStart)));
     /// # Ok::<(), year_month::Error>(())
     /// ```
     pub fn months_to(self, to: YearMonth) -> Result<Months> {
         if to < self {
-            return Err(Error::ToBeforeFrom);
+            return Err(Error::EndBeforeStart);
         }
         Ok(Months::new(self, to))
     }
@@ -581,7 +581,7 @@ impl YearMonth {
     ///
     /// # Errors
     ///
-    /// `to`がこの年月より前の場合は、[`Error::ToBeforeFrom`]を返します。
+    /// `to`がこの年月より前の場合は、[`Error::EndBeforeStart`]を返します。
     ///
     /// ```
     /// use time::macros::date;
@@ -595,12 +595,12 @@ impl YearMonth {
     /// assert_eq!(dates.last(), Some(&date!(2025 - 03 - 31)));
     ///
     /// let result = to.dates_to(from);
-    /// assert!(matches!(result, Err(year_month::Error::ToBeforeFrom)));
+    /// assert!(matches!(result, Err(year_month::Error::EndBeforeStart)));
     /// # Ok::<(), year_month::Error>(())
     /// ```
     pub fn dates_to(self, to: YearMonth) -> Result<Dates> {
         if to < self {
-            return Err(Error::ToBeforeFrom);
+            return Err(Error::EndBeforeStart);
         }
         Ok(Dates::new(self.first_day(), to.last_day()))
     }
@@ -1136,13 +1136,13 @@ mod test_year_month_months_to {
     #[case((2025, 1), (2024, 12))]
     #[case((2025, 1), (2024, 1))]
     #[case((MIN_YEAR, 2), (MIN_YEAR, 1))]
-    fn test_months_to_rejects_to_before_from(
+    fn test_months_to_rejects_end_before_start(
         #[case] (from_year, from_month): (i32, u8),
         #[case] (to_year, to_month): (i32, u8),
     ) -> anyhow::Result<()> {
         let from = YearMonth::new(from_year, from_month)?;
         let to = YearMonth::new(to_year, to_month)?;
-        assert!(matches!(from.months_to(to), Err(Error::ToBeforeFrom)));
+        assert!(matches!(from.months_to(to), Err(Error::EndBeforeStart)));
         Ok(())
     }
 }
@@ -1331,13 +1331,13 @@ mod test_year_month_dates_to {
     #[case((2025, 2), (2025, 1))]
     #[case((2025, 1), (2024, 12))]
     #[case((MIN_YEAR, 2), (MIN_YEAR, 1))]
-    fn test_dates_to_rejects_to_before_from(
+    fn test_dates_to_rejects_end_before_start(
         #[case] (from_year, from_month): (i32, u8),
         #[case] (to_year, to_month): (i32, u8),
     ) -> anyhow::Result<()> {
         let from = YearMonth::new(from_year, from_month)?;
         let to = YearMonth::new(to_year, to_month)?;
-        assert!(matches!(from.dates_to(to), Err(Error::ToBeforeFrom)));
+        assert!(matches!(from.dates_to(to), Err(Error::EndBeforeStart)));
         Ok(())
     }
 }
@@ -1615,7 +1615,7 @@ mod test_year_month_error {
     #[case(Error::InvalidMonthFormat("yy".into()), "the string format of month is invalid: yy")]
     #[case(Error::OutOfYearRange(10000), "the year is out of range: 10000")]
     #[case(
-        Error::ToBeforeFrom,
+        Error::EndBeforeStart,
         "the end year-month is before the start year-month"
     )]
     fn test_error_display_message(#[case] error: Error, #[case] expected: &str) {
