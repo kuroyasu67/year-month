@@ -18,8 +18,8 @@ use time::{Date, Month};
 /// 年月
 ///
 /// 年は[`MIN_YEAR`]から[`MAX_YEAR`]まで、月は1から12までであることを、
-/// [`YearMonth::new`]などの構築処理が保証する。
-/// フィールドは非公開であるため、範囲外の値を持つ年月を直接構築できない。
+/// [`YearMonth::new`]などの構築処理が保証します。
+/// フィールドは非公開であるため、範囲外の値を持つ年月を直接構築できません。
 ///
 /// 年月は、年、月の順に比較します。
 ///
@@ -56,25 +56,25 @@ pub struct YearMonth {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// 年が[`MIN_YEAR`]から[`MAX_YEAR`]までの範囲外である。
+    /// 年が[`MIN_YEAR`]から[`MAX_YEAR`]までの範囲外です。
     #[error("the year is invalid: {0}")]
     InvalidYear(i32),
-    /// 月が1から12までの範囲外である。
+    /// 月が1から12までの範囲外です。
     #[error("the month is invalid: {0}")]
     InvalidMonth(u8),
-    /// 文字列が年と月をハイフンでつないだ形式でない。
+    /// 文字列が、年と月をハイフンでつないだ形式ではありません。
     #[error("the string format is invalid: {0}")]
     InvalidFormat(String),
-    /// 文字列の年の部分を数値に変換できない。
+    /// 文字列の年の部分を数値に変換できません。
     #[error("the string format of year is invalid: {0}")]
     InvalidYearFormat(String),
-    /// 文字列の月の部分を数値に変換できない。
+    /// 文字列の月の部分を数値に変換できません。
     #[error("the string format of month is invalid: {0}")]
     InvalidMonthFormat(String),
-    /// 計算した年月の年が範囲外である。
+    /// 計算した年月の年が範囲外です。
     #[error("the year is out of range: {0}")]
     OutOfYearRange(i32),
-    /// 走査の終了の年月が、開始の年月より前である。
+    /// 走査の終了の年月が、開始の年月より前です。
     #[error("the end year-month is before the start year-month")]
     EndBeforeStart,
 }
