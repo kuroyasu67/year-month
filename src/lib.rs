@@ -367,8 +367,8 @@ impl YearMonth {
     /// assert_eq!(months.last(), Some(&YearMonth::new(2026, 3)?));
     /// # Ok::<(), year_month::Error>(())
     /// ```
-    pub fn fiscal_year_months(&self) -> Result<YearMonthIterator> {
-        Ok(YearMonthIterator::new(
+    pub fn fiscal_year_months(&self) -> Result<Months> {
+        Ok(Months::new(
             self.fiscal_year_start()?,
             self.fiscal_year_end()?,
         ))
@@ -470,11 +470,11 @@ impl YearMonth {
     /// assert!(matches!(result, Err(year_month::Error::ToBeforeFrom)));
     /// # Ok::<(), year_month::Error>(())
     /// ```
-    pub fn months_to(&self, to: YearMonth) -> Result<YearMonthIterator> {
+    pub fn months_to(&self, to: YearMonth) -> Result<Months> {
         if to < *self {
             return Err(Error::ToBeforeFrom);
         }
-        Ok(YearMonthIterator::new(*self, to))
+        Ok(Months::new(*self, to))
     }
 
     /// この年月から[`YearMonth::MAX`]までを、1か月ずつ走査するイテレーターを返します。
@@ -490,8 +490,8 @@ impl YearMonth {
     /// # Ok::<(), year_month::Error>(())
     /// ```
     #[must_use]
-    pub fn months_to_max(&self) -> YearMonthIterator {
-        YearMonthIterator::new(*self, Self::MAX)
+    pub fn months_to_max(&self) -> Months {
+        Months::new(*self, Self::MAX)
     }
 
     /// 年月の最初の日付を返します。
@@ -573,8 +573,8 @@ impl YearMonth {
     /// # Ok::<(), year_month::Error>(())
     /// ```
     #[must_use]
-    pub fn dates(&self) -> DateIterator {
-        DateIterator::new(self.first(), self.last())
+    pub fn dates(&self) -> Dates {
+        Dates::new(self.first(), self.last())
     }
 
     /// この年月の最初の日付から、`to`の最後の日付までを、1日ずつ走査するイテレーターを返します。
@@ -598,11 +598,11 @@ impl YearMonth {
     /// assert!(matches!(result, Err(year_month::Error::ToBeforeFrom)));
     /// # Ok::<(), year_month::Error>(())
     /// ```
-    pub fn dates_to(&self, to: YearMonth) -> Result<DateIterator> {
+    pub fn dates_to(&self, to: YearMonth) -> Result<Dates> {
         if to < *self {
             return Err(Error::ToBeforeFrom);
         }
-        Ok(DateIterator::new(self.first(), to.last()))
+        Ok(Dates::new(self.first(), to.last()))
     }
 
     /// この年月の最初の日付から、[`YearMonth::MAX`]の最後の日付である9999年12月31日までを、
@@ -619,8 +619,8 @@ impl YearMonth {
     /// # Ok::<(), year_month::Error>(())
     /// ```
     #[must_use]
-    pub fn dates_to_max(&self) -> DateIterator {
-        DateIterator::new(self.first(), Self::MAX.last())
+    pub fn dates_to_max(&self) -> Dates {
+        Dates::new(self.first(), Self::MAX.last())
     }
 }
 
@@ -756,19 +756,20 @@ mod serde_impl {
     }
 }
 
-/// 年月イテレーター
+/// 年月を1か月ずつ走査するイテレーター
 ///
-/// 開始と終了の年月を含めて、年月を1か月ずつ走査します。
+/// [`YearMonth::months_to`]、[`YearMonth::months_to_max`]および[`YearMonth::fiscal_year_months`]が返します。
+/// 開始と終了の年月を含めて走査します。
 /// [`DoubleEndedIterator`]を実装しているため、[`Iterator::rev`]で逆順にも走査できます。
 #[derive(Debug, Clone)]
-pub struct YearMonthIterator {
+pub struct Months {
     /// 次に先頭から返す年月の月数
     front: i64,
     /// 次に末尾から返す年月の月数
     back: i64,
 }
 
-impl YearMonthIterator {
+impl Months {
     fn new(begin: YearMonth, end: YearMonth) -> Self {
         Self {
             front: begin.month_index(),
@@ -783,7 +784,7 @@ impl YearMonthIterator {
     }
 }
 
-impl Iterator for YearMonthIterator {
+impl Iterator for Months {
     type Item = YearMonth;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -801,7 +802,7 @@ impl Iterator for YearMonthIterator {
     }
 }
 
-impl DoubleEndedIterator for YearMonthIterator {
+impl DoubleEndedIterator for Months {
     fn next_back(&mut self) -> Option<Self::Item> {
         if self.back < self.front {
             return None;
@@ -812,23 +813,24 @@ impl DoubleEndedIterator for YearMonthIterator {
     }
 }
 
-impl ExactSizeIterator for YearMonthIterator {}
+impl ExactSizeIterator for Months {}
 
-impl FusedIterator for YearMonthIterator {}
+impl FusedIterator for Months {}
 
-/// 日付イテレーター
+/// 日付を1日ずつ走査するイテレーター
 ///
-/// 開始と終了の日付を含めて、日付を1日ずつ走査します。
+/// [`YearMonth::dates`]、[`YearMonth::dates_to`]および[`YearMonth::dates_to_max`]が返します。
+/// 開始と終了の日付を含めて走査します。
 /// [`DoubleEndedIterator`]を実装しているため、[`Iterator::rev`]で逆順にも走査できます。
 #[derive(Debug, Clone)]
-pub struct DateIterator {
+pub struct Dates {
     /// 次に先頭から返す日付のユリウス日
     front: i32,
     /// 次に末尾から返す日付のユリウス日
     back: i32,
 }
 
-impl DateIterator {
+impl Dates {
     fn new(begin: Date, end: Date) -> Self {
         Self {
             front: begin.to_julian_day(),
@@ -843,7 +845,7 @@ impl DateIterator {
     }
 }
 
-impl Iterator for DateIterator {
+impl Iterator for Dates {
     type Item = Date;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -861,7 +863,7 @@ impl Iterator for DateIterator {
     }
 }
 
-impl DoubleEndedIterator for DateIterator {
+impl DoubleEndedIterator for Dates {
     fn next_back(&mut self) -> Option<Self::Item> {
         if self.back < self.front {
             return None;
@@ -872,9 +874,9 @@ impl DoubleEndedIterator for DateIterator {
     }
 }
 
-impl ExactSizeIterator for DateIterator {}
+impl ExactSizeIterator for Dates {}
 
-impl FusedIterator for DateIterator {}
+impl FusedIterator for Dates {}
 
 /// 先頭と末尾の位置から、イテレーターに残っている要素数を返します。
 ///
@@ -2046,26 +2048,26 @@ mod test_remaining_len {
 }
 
 #[cfg(test)]
-mod test_year_month_iterator {
+mod test_months {
     use std::fmt::Debug;
 
     use super::*;
 
-    fn year_month_iterator(from: (i32, u8), to: (i32, u8)) -> anyhow::Result<YearMonthIterator> {
+    fn months(from: (i32, u8), to: (i32, u8)) -> anyhow::Result<Months> {
         let from = YearMonth::new(from.0, from.1)?;
         let to = YearMonth::new(to.0, to.1)?;
         Ok(from.months_to(to)?)
     }
 
-    // 年月イテレーターが、Debug、Clone、DoubleEndedIterator、ExactSizeIteratorおよびFusedIteratorを実装していることを確認
+    // Monthsが、Debug、Clone、DoubleEndedIterator、ExactSizeIteratorおよびFusedIteratorを実装していることを確認
     #[test]
-    fn test_year_month_iterator_implements_traits() {
+    fn test_months_implements_traits() {
         fn assert_traits<T>()
         where
             T: Debug + Clone + DoubleEndedIterator + ExactSizeIterator + FusedIterator,
         {
         }
-        assert_traits::<YearMonthIterator>();
+        assert_traits::<Months>();
     }
 
     // 逆順に走査した結果が、正順に走査した結果を反転したものと一致することを確認
@@ -2074,12 +2076,12 @@ mod test_year_month_iterator {
     #[case((2024, 11), (2025, 2))]
     #[case((MIN_YEAR, 1), (MIN_YEAR, 12))]
     #[case((MAX_YEAR, 1), (MAX_YEAR, 12))]
-    fn test_year_month_iterator_rev_reverses_forward(
+    fn test_months_rev_reverses_forward(
         #[case] from: (i32, u8),
         #[case] to: (i32, u8),
     ) -> anyhow::Result<()> {
-        let mut forward: Vec<YearMonth> = year_month_iterator(from, to)?.collect();
-        let backward: Vec<YearMonth> = year_month_iterator(from, to)?.rev().collect();
+        let mut forward: Vec<YearMonth> = months(from, to)?.collect();
+        let backward: Vec<YearMonth> = months(from, to)?.rev().collect();
         forward.reverse();
         assert_eq!(backward, forward);
         Ok(())
@@ -2090,12 +2092,12 @@ mod test_year_month_iterator {
     #[case((2025, 1), (2025, 5))]
     #[case((2025, 1), (2025, 4))]
     #[case((2024, 12), (2025, 1))]
-    fn test_year_month_iterator_meets_in_middle(
+    fn test_months_meets_in_middle(
         #[case] from: (i32, u8),
         #[case] to: (i32, u8),
     ) -> anyhow::Result<()> {
-        let expected: Vec<YearMonth> = year_month_iterator(from, to)?.collect();
-        let mut iter = year_month_iterator(from, to)?;
+        let expected: Vec<YearMonth> = months(from, to)?.collect();
+        let mut iter = months(from, to)?;
         let mut actual = Vec::with_capacity(expected.len());
         while let Some(front) = iter.next() {
             actual.push(front);
@@ -2114,12 +2116,12 @@ mod test_year_month_iterator {
     #[case((2024, 12), (2025, 1), 2)]
     #[case((2024, 1), (2025, 12), 24)]
     #[case((MIN_YEAR, 1), (MAX_YEAR, 12), 119_988)]
-    fn test_year_month_iterator_len_matches_count(
+    fn test_months_len_matches_count(
         #[case] from: (i32, u8),
         #[case] to: (i32, u8),
         #[case] expected: usize,
     ) -> anyhow::Result<()> {
-        let iter = year_month_iterator(from, to)?;
+        let iter = months(from, to)?;
         assert_eq!(iter.len(), expected);
         assert_eq!(iter.size_hint(), (expected, Some(expected)));
         assert_eq!(iter.count(), expected);
@@ -2128,8 +2130,8 @@ mod test_year_month_iterator {
 
     // 前と後ろから取り出すたびにlenが1ずつ減り、走査を終えると0になることを確認
     #[test]
-    fn test_year_month_iterator_len_decreases_from_both_ends() -> anyhow::Result<()> {
-        let mut iter = year_month_iterator((2025, 1), (2025, 3))?;
+    fn test_months_len_decreases_from_both_ends() -> anyhow::Result<()> {
+        let mut iter = months((2025, 1), (2025, 3))?;
         assert_eq!(iter.len(), 3);
         iter.next();
         assert_eq!(iter.len(), 2);
@@ -2145,17 +2147,14 @@ mod test_year_month_iterator {
     #[rstest::rstest]
     #[case((MIN_YEAR, 1), (MIN_YEAR, 1))]
     #[case((MAX_YEAR, 12), (MAX_YEAR, 12))]
-    fn test_year_month_iterator_is_fused(
-        #[case] from: (i32, u8),
-        #[case] to: (i32, u8),
-    ) -> anyhow::Result<()> {
-        let mut iter = year_month_iterator(from, to)?;
+    fn test_months_is_fused(#[case] from: (i32, u8), #[case] to: (i32, u8)) -> anyhow::Result<()> {
+        let mut iter = months(from, to)?;
         assert!(iter.next().is_some());
         for _ in 0..2 {
             assert_eq!(iter.next(), None);
             assert_eq!(iter.next_back(), None);
         }
-        let mut iter = year_month_iterator(from, to)?;
+        let mut iter = months(from, to)?;
         assert!(iter.next_back().is_some());
         assert_eq!(iter.next(), None);
         assert_eq!(iter.next_back(), None);
@@ -2164,8 +2163,8 @@ mod test_year_month_iterator {
 
     // 走査の途中で複製したイテレーターが、元のイテレーターと独立して進むことを確認
     #[test]
-    fn test_year_month_iterator_clone_is_independent() -> anyhow::Result<()> {
-        let mut original = year_month_iterator((2025, 1), (2025, 3))?;
+    fn test_months_clone_is_independent() -> anyhow::Result<()> {
+        let mut original = months((2025, 1), (2025, 3))?;
         original.next();
         let cloned = original.clone();
         let rest: Vec<YearMonth> = original.collect();
@@ -2180,20 +2179,20 @@ mod test_year_month_iterator {
 }
 
 #[cfg(test)]
-mod test_date_iterator {
+mod test_dates {
     use std::fmt::Debug;
 
     use super::*;
 
-    // 日付イテレーターが、Debug、Clone、DoubleEndedIterator、ExactSizeIteratorおよびFusedIteratorを実装していることを確認
+    // Datesが、Debug、Clone、DoubleEndedIterator、ExactSizeIteratorおよびFusedIteratorを実装していることを確認
     #[test]
-    fn test_date_iterator_implements_traits() {
+    fn test_dates_implements_traits() {
         fn assert_traits<T>()
         where
             T: Debug + Clone + DoubleEndedIterator + ExactSizeIterator + FusedIterator,
         {
         }
-        assert_traits::<DateIterator>();
+        assert_traits::<Dates>();
     }
 
     // 逆順に走査した結果が、正順に走査した結果を反転したものと一致することを確認
@@ -2201,7 +2200,7 @@ mod test_date_iterator {
     #[case((MIN_YEAR, 1), (MIN_YEAR, 1))]
     #[case((2023, 12), (2024, 2))]
     #[case((MAX_YEAR, 12), (MAX_YEAR, 12))]
-    fn test_date_iterator_rev_reverses_forward(
+    fn test_dates_rev_reverses_forward(
         #[case] from: (i32, u8),
         #[case] to: (i32, u8),
     ) -> anyhow::Result<()> {
@@ -2220,10 +2219,7 @@ mod test_date_iterator {
     #[rstest::rstest]
     #[case(2025, 2)]
     #[case(2025, 1)]
-    fn test_date_iterator_meets_in_middle(
-        #[case] year: i32,
-        #[case] month: u8,
-    ) -> anyhow::Result<()> {
+    fn test_dates_meets_in_middle(#[case] year: i32, #[case] month: u8) -> anyhow::Result<()> {
         let ym = YearMonth::new(year, month)?;
         let expected: Vec<Date> = ym.dates().collect();
         let mut iter = ym.dates();
@@ -2246,7 +2242,7 @@ mod test_date_iterator {
     #[case((MIN_YEAR, 1), (MIN_YEAR, 1), 31)]
     #[case((MAX_YEAR, 12), (MAX_YEAR, 12), 31)]
     #[case((MIN_YEAR, 1), (MAX_YEAR, 12), 3_652_059)]
-    fn test_date_iterator_len_matches_count(
+    fn test_dates_len_matches_count(
         #[case] from: (i32, u8),
         #[case] to: (i32, u8),
         #[case] expected: usize,
@@ -2262,7 +2258,7 @@ mod test_date_iterator {
 
     // 前と後ろから取り出すたびにlenが1ずつ減り、走査を終えると0になることを確認
     #[test]
-    fn test_date_iterator_len_decreases_from_both_ends() -> anyhow::Result<()> {
+    fn test_dates_len_decreases_from_both_ends() -> anyhow::Result<()> {
         let mut iter = YearMonth::new(2025, 2)?.dates();
         assert_eq!(iter.len(), 28);
         iter.next();
@@ -2281,7 +2277,7 @@ mod test_date_iterator {
     #[rstest::rstest]
     #[case(YearMonth::MIN)]
     #[case(YearMonth::MAX)]
-    fn test_date_iterator_is_fused(#[case] ym: YearMonth) {
+    fn test_dates_is_fused(#[case] ym: YearMonth) {
         let mut iter = ym.dates();
         assert_eq!(iter.by_ref().count(), usize::from(ym.number_of_days()));
         for _ in 0..2 {
@@ -2292,7 +2288,7 @@ mod test_date_iterator {
 
     // 走査の途中で複製したイテレーターが、元のイテレーターと独立して進むことを確認
     #[test]
-    fn test_date_iterator_clone_is_independent() -> anyhow::Result<()> {
+    fn test_dates_clone_is_independent() -> anyhow::Result<()> {
         let mut original = YearMonth::new(2025, 2)?.dates();
         original.next();
         let mut cloned = original.clone();
