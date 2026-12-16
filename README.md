@@ -79,3 +79,7 @@ See the [development guide](docs/development.md) (in Japanese) for the tools and
   - Renamed `Error::ToBeforeFrom` to `Error::EndBeforeStart`.
   - Public methods of `YearMonth` now take `self` instead of `&self`.
   - Made `year`, `month` and `fiscal_year` `const fn` so that they can be used to initialize constants.
+- v0.3.1
+  - 2026-12-16
+  - Translated the README and the rustdoc comments into English, and moved the Japanese README to README.ja.md.
+  - First release on crates.io.
