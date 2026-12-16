@@ -80,3 +80,7 @@ fn main() -> Result<(), year_month::Error> {
   - `Error::ToBeforeFrom`の名前を`Error::EndBeforeStart`に変更
   - `YearMonth`の公開メソッドが、`&self`の代わりに`self`を受け取るように変更
   - `year`、`month`および`fiscal_year`メソッドを`const fn`にして、定数の初期化で使えるように変更
+- v0.3.1
+  - 2026-12-16
+  - READMEとrustdocのコメントを英語に翻訳し、日本語のREADMEをREADME.ja.mdに移動
+  - crates.ioで初めて公開
