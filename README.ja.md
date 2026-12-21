@@ -86,4 +86,5 @@ fn main() -> Result<(), year_month::Error> {
   - READMEとrustdocのコメントを英語に翻訳し、日本語のREADMEをREADME.ja.mdに移動
   - crates.ioで初めて公開
 - v0.3.2
+  - 2026-12-21
   - `macros`フィーチャーで有効になる`year_month!`マクロを追加
