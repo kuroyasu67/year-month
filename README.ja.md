@@ -1,6 +1,6 @@
 # year-month
 
-[English](README.md)
+[English](https://github.com/kuroyasu67/year-month/blob/main/README.md)
 
 `year-month`は、日付を含まない「年月」を扱うRustのライブラリです。
 年月の計算、日付との変換および年月や日付の走査をまとめて提供します。
@@ -56,11 +56,11 @@ fn main() -> Result<(), year_month::Error> {
 
 ## ライセンス
 
-`year-month`は、[MIT License](LICENSE-MIT)または[Apache License 2.0](LICENSE-APACHE)のどちらかを選んで利用できます。
+`year-month`は、[MIT License](https://github.com/kuroyasu67/year-month/blob/main/LICENSE-MIT)または[Apache License 2.0](https://github.com/kuroyasu67/year-month/blob/main/LICENSE-APACHE)のどちらかを選んで利用できます。
 
 ## 開発
 
-開発に使うツールと手順は、[開発の手引き](docs/development.md)を参照してください。
+開発に使うツールと手順は、[開発の手引き](https://github.com/kuroyasu67/year-month/blob/main/docs/development.md)を参照してください。
 
 ## 履歴
 
@@ -85,5 +85,5 @@ fn main() -> Result<(), year_month::Error> {
   - 2026-12-16
   - READMEとrustdocのコメントを英語に翻訳し、日本語のREADMEをREADME.ja.mdに移動
   - crates.ioで初めて公開
-- 未リリース
+- v0.3.2
   - `macros`フィーチャーで有効になる`year_month!`マクロを追加

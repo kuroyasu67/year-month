@@ -1,6 +1,6 @@
 # year-month
 
-[日本語](README.ja.md)
+[日本語](https://github.com/kuroyasu67/year-month/blob/main/README.ja.md)
 
 `year-month` is a Rust library for handling a year and month without a day.
 It provides year-month arithmetic, conversion to and from dates, and iteration over year-months and dates.
@@ -55,11 +55,11 @@ fn main() -> Result<(), year_month::Error> {
 
 ## License
 
-`year-month` is licensed under either of the [MIT License](LICENSE-MIT) or the [Apache License 2.0](LICENSE-APACHE), at your option.
+`year-month` is licensed under either of the [MIT License](https://github.com/kuroyasu67/year-month/blob/main/LICENSE-MIT) or the [Apache License 2.0](https://github.com/kuroyasu67/year-month/blob/main/LICENSE-APACHE), at your option.
 
 ## Development
 
-See the [development guide](docs/development.md) (in Japanese) for the tools and procedures used in development.
+See the [development guide](https://github.com/kuroyasu67/year-month/blob/main/docs/development.md) (in Japanese) for the tools and procedures used in development.
 
 ## Changelog
 
@@ -84,5 +84,5 @@ See the [development guide](docs/development.md) (in Japanese) for the tools and
   - 2026-12-16
   - Translated the README and the rustdoc comments into English, and moved the Japanese README to README.ja.md.
   - First release on crates.io.
-- Unreleased
+- v0.3.2
   - Added the `year_month!` macro, enabled by the `macros` feature
