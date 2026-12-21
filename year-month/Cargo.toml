@@ -1,6 +1,6 @@
 [package]
 name = "year-month"
-version = "0.3.1"
+version = "0.3.2"
 edition.workspace = true
 rust-version.workspace = true
 description = "A year-month type that does not include a day, with ISO 8601 formatting and fiscal year support"
@@ -15,8 +15,6 @@ include = ["src/**/*.rs", "README.md", "LICENSE-*"]
 serde = { version = "1", default-features = false, optional = true }
 thiserror = "2"
 time = "0.3.47"
-# マクロが展開するコードは、非公開のYearMonth::__from_macroを呼び出す。
-# したがって、両方のクレートを常に同じ組み合わせで使うように、バージョンを固定する。
 year-month-macros = { version = "=0.1.0", path = "../year-month-macros", optional = true }
 
 [dev-dependencies]

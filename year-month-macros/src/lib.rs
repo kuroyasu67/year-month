@@ -125,8 +125,8 @@ fn parse_fixed_digits<T: std::str::FromStr>(s: &str, digits: usize) -> Option<T>
 
 /// Generates the expression that creates the year-month from a validated year and month.
 fn generate(year: i32, month: u8) -> TokenStream {
-    // 関数本体にあるインライン定数ブロックはcargo checkで評価されないため、const項目に格納する
-    // 値はこのマクロで検証済みだが、__from_macroも範囲を検証し、不正な年月の構築を防ぐ
+    // const項目に格納し、__from_macroをコンパイル時に評価させる
+    // 値はこのマクロで検証済みだが、__from_macroも範囲を検証するため、検証の不一致もコンパイルエラーになる
     let code = format!(
         "{{ const YEAR_MONTH: ::year_month::YearMonth = \
          ::year_month::YearMonth::__from_macro({year}, {month}); YEAR_MONTH }}"
