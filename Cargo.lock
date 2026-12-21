@@ -380,6 +380,14 @@ dependencies = [
  "serde_json",
  "thiserror",
  "time",
+ "year-month-macros",
+]
+
+[[package]]
+name = "year-month-macros"
+version = "0.1.0"
+dependencies = [
+ "rstest",
 ]
 
 [[package]]

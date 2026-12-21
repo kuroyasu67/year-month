@@ -15,6 +15,7 @@ The fiscal year follows the Japanese convention: it starts in April, so January 
 
 ## Features
 
+- `macros`: enables the `year_month!` macro, which creates a `YearMonth` from a literal such as `year_month!(2026-12)` and checks it at compile time.
 - `serde`: serializes and deserializes `YearMonth` as a string such as `"2025-02"`.
 
 ## Example
@@ -83,3 +84,5 @@ See the [development guide](docs/development.md) (in Japanese) for the tools and
   - 2026-12-16
   - Translated the README and the rustdoc comments into English, and moved the Japanese README to README.ja.md.
   - First release on crates.io.
+- Unreleased
+  - Added the `year_month!` macro, enabled by the `macros` feature

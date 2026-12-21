@@ -8,12 +8,69 @@
 //!
 //! # Features
 //!
+//! - `macros`: enables the `year_month!` macro, which creates a [`YearMonth`] from a literal
+//!   such as `2026-12` and checks it at compile time.
 //! - `serde`: serializes and deserializes [`YearMonth`] as a string in the `YYYY-MM` format,
 //!   such as `"2025-02"`.
 
 use std::iter::FusedIterator;
 
 use time::{Date, Month};
+
+// マクロが展開するコードは::year_month::YearMonthを参照するため、このクレートの中でも同じパスを使えるようにする
+extern crate self as year_month;
+
+/// Creates a [`YearMonth`] from a literal in the `YYYY-MM` format, checked at compile time.
+///
+/// As with [`FromStr`](std::str::FromStr), the year must be four digits and the month two digits.
+/// The year must be between [`MIN_YEAR`] and [`MAX_YEAR`] and the month between 1 and 12.
+/// A malformed or out-of-range year-month is a compile error rather than a run-time error,
+/// and the macro can be used in `const` items.
+///
+/// This macro requires the `macros` feature.
+/// Because the expanded code refers to the crate as `year_month`, the macro does not work
+/// if the dependency is renamed in `Cargo.toml`.
+///
+/// ```
+/// use year_month::{YearMonth, year_month};
+///
+/// const RELEASE: YearMonth = year_month!(2026-12);
+/// assert_eq!(RELEASE, YearMonth::new(2026, 12)?);
+/// assert_eq!(year_month!(0001-01), YearMonth::MIN);
+/// assert_eq!(year_month!(9999-12), YearMonth::MAX);
+/// # Ok::<(), year_month::Error>(())
+/// ```
+///
+/// An out-of-range year or month does not compile.
+///
+/// ```compile_fail
+/// let ym = year_month::year_month!(0000-01);
+/// ```
+///
+/// ```compile_fail
+/// let ym = year_month::year_month!(2026-00);
+/// ```
+///
+/// ```compile_fail
+/// let ym = year_month::year_month!(2026-13);
+/// ```
+///
+/// A year or month with the wrong number of digits or with a suffix does not compile either.
+///
+/// ```compile_fail
+/// let ym = year_month::year_month!(10000-01);
+/// ```
+///
+/// ```compile_fail
+/// let ym = year_month::year_month!(2026-1);
+/// ```
+///
+/// ```compile_fail
+/// let ym = year_month::year_month!(2026-12u8);
+/// ```
+#[cfg(feature = "macros")]
+#[doc(inline)]
+pub use year_month_macros::year_month;
 
 /// A year and month, without a day.
 ///
@@ -172,6 +229,32 @@ impl YearMonth {
     /// ```
     pub fn from_time_month(year: i32, month: Month) -> Result<Self> {
         Self::new(year, u8::from(month))
+    }
+
+    /// Creates a year-month for the `year_month!` macro and panics if a value is out of range.
+    ///
+    /// This function is not part of the public API.
+    /// The macro validates the year and the month before calling this function in a `const` item.
+    /// This function validates them again so that it cannot create an invalid year-month
+    /// even when called directly.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the year is outside the range from [`MIN_YEAR`] to [`MAX_YEAR`]
+    /// or the month is outside the range from 1 to 12.
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn __from_macro(year: i32, month: u8) -> Self {
+        // const fnでは書式付きのパニックメッセージを使用できないため、値をメッセージに含めない
+        assert!(
+            MIN_YEAR <= year && year <= MAX_YEAR,
+            "the year must be between 1 and 9999"
+        );
+        assert!(
+            1 <= month && month <= MONTHS_PER_YEAR,
+            "the month must be between 1 and 12"
+        );
+        Self { year, month }
     }
 
     /// Returns the year.
@@ -938,6 +1021,77 @@ mod test_year_month_new {
         #[case] expected: Error,
     ) {
         assert_eq!(YearMonth::new(year, month), Err(expected));
+    }
+}
+
+#[cfg(all(test, feature = "macros"))]
+mod test_year_month_macro {
+    use super::*;
+
+    // 年と月の下限値、上限値およびその内側の値をマクロで記述すると、newと同じ年月を構築することを確認
+    #[rstest::rstest]
+    #[case(year_month!(0001-01), MIN_YEAR, 1)]
+    #[case(year_month!(0001-12), MIN_YEAR, 12)]
+    #[case(year_month!(2026-01), 2026, 1)]
+    #[case(year_month!(2026-12), 2026, 12)]
+    #[case(year_month!(9999-01), MAX_YEAR, 1)]
+    #[case(year_month!(9999-12), MAX_YEAR, 12)]
+    fn test_macro_creates_year_month(
+        #[case] actual: YearMonth,
+        #[case] year: i32,
+        #[case] month: u8,
+    ) -> anyhow::Result<()> {
+        assert_eq!(actual, YearMonth::new(year, month)?);
+        Ok(())
+    }
+
+    // マクロの結果をconst項目に使用できることを確認
+    #[test]
+    fn test_macro_is_usable_in_const() {
+        const YM: YearMonth = year_month!(2026 - 12);
+        assert_eq!((YM.year(), YM.month()), (2026, 12));
+    }
+
+    // macro_rules!のリテラル断片を経由した入力も受け付けることを確認
+    #[test]
+    fn test_macro_accepts_literal_fragments() -> anyhow::Result<()> {
+        macro_rules! wrap {
+            ($year:literal - $month:literal) => {
+                year_month!($year - $month)
+            };
+        }
+        assert_eq!(wrap!(2026 - 01), YearMonth::new(2026, 1)?);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test_year_month_from_macro {
+    use super::*;
+
+    // 年と月の下限値および上限値から年月を構築できることを確認
+    #[rstest::rstest]
+    #[case(MIN_YEAR, 1)]
+    #[case(MIN_YEAR, 12)]
+    #[case(MAX_YEAR, 1)]
+    #[case(MAX_YEAR, 12)]
+    fn test_from_macro_accepts_valid_values(#[case] year: i32, #[case] month: u8) {
+        let ym = YearMonth::__from_macro(year, month);
+        assert_eq!((ym.year(), ym.month()), (year, month));
+    }
+
+    // 範囲外の年または月を直接渡すと、パニックすることを確認
+    #[rstest::rstest]
+    #[case(i32::MIN, 1)]
+    #[case(0, 1)]
+    #[case(10000, 1)]
+    #[case(i32::MAX, 1)]
+    #[case(2026, 0)]
+    #[case(2026, 13)]
+    #[case(2026, u8::MAX)]
+    #[should_panic(expected = "must be between")]
+    fn test_from_macro_panics_on_out_of_range_values(#[case] year: i32, #[case] month: u8) {
+        let _ = YearMonth::__from_macro(year, month);
     }
 }
 

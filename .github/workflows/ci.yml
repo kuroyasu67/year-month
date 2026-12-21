@@ -1,5 +1,3 @@
-# year-monthはcrates.ioに公開するライブラリであり、統合テストとコンテナを持たない。
-# したがって、標準のCIワークフローの例から、integration-testsとhadolintのジョブを削除した。
 name: CI
 
 on:
@@ -26,8 +24,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # プルリクエストでは、マージ先とのマージコミットを取得する。
-          # マージコミットの第1親は、マージ先ブランチのコミットである。
+          # プルリクエストでは、マージ先とのマージコミットを取得
+          # マージコミットの第1親は、マージ先ブランチのコミット
           fetch-depth: 2
       - id: detect
         run: |
@@ -37,14 +35,14 @@ jobs:
           echo "code=$([ -n "$code" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
   secrets:
-    # 変更したファイルの判定にかかわらず、すべてのプルリクエストで実行する。
+    # 変更したファイルの判定にかかわらず、すべてのプルリクエストで実行
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # .pre-commit-config.yamlのgitleaksのフックを実行し、フックと同じバージョンのgitleaksを使う。
+      # .pre-commit-config.yamlのgitleaksのフックを実行し、フックと同じバージョンのgitleaksを使用
       - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
         with:
           prek-version: 0.6.0
@@ -56,18 +54,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      # シークレット検出は、secretsジョブで実行する。
+      # シークレット検出は、secretsジョブで実行
       SKIP: gitleaks-docker
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # cargo fmtのフックが、rust-toolchain.tomlのツールチェーンを使う。
+      # cargo fmtのフックが、rust-toolchain.tomlのツールチェーンを使用
       - run: rustup toolchain install
       - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: taplo@0.10.0
-      # actionlintのフックは、ランナーに導入済みのDockerで実行する。
+      # actionlintのフックは、ランナーに導入済みのDockerで実行
       - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
         with:
           prek-version: 0.6.0
@@ -86,7 +84,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: build
-          # mainブランチへのpush（cache.ymlのcacheジョブ）でのみ、キャッシュを保存する。
+          # mainブランチへのpush（cache.ymlのcacheジョブ）でのみ、キャッシュを保存
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
@@ -104,7 +102,7 @@ jobs:
         with:
           shared-key: build
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-      # RUSTDOCFLAGSは、cargo docのみが使い、他のジョブのビルドのキャッシュに影響しない。
+      # RUSTDOCFLAGSは、cargo docのみが使い、他のジョブのビルドのキャッシュに影響しない
       - run: cargo doc --workspace --no-deps --all-features --locked
         env:
           RUSTDOCFLAGS: -D warnings
@@ -138,7 +136,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # cargo-denyが実行するcargo metadataが、rust-toolchain.tomlのツールチェーンを使う。
+      # cargo-denyが実行するcargo metadataが、rust-toolchain.tomlのツールチェーンを使用
       - run: rustup toolchain install
       - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
@@ -154,7 +152,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # cargo-macheteはビルドしないため、ツールチェーンとキャッシュを必要としない。
+      # cargo-macheteはビルドしないため、ツールチェーンとキャッシュを必要としない
       - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-machete@0.10.1
@@ -169,11 +167,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # 最後にリリースしたバージョンのタグと比べるため、すべての履歴とタグを取得する。
+          # 最後にリリースしたバージョンのタグと比べるため、すべての履歴とタグを取得
           fetch-depth: 0
       - run: rustup toolchain install
-      # バージョン更新用プルリクエストかを判定し、比べるバージョンのタグを求める。
-      # HEAD^1は、GitHubがマージコミットを作成した時点の、マージ先（mainブランチ）のコミットである。
+      # バージョン更新用プルリクエストかを判定し、比べるバージョンのタグを要求
+      # HEAD^1は、GitHubがマージコミットを作成した時点の、マージ先（mainブランチ）のコミット
       - id: baseline
         run: |
           tag="$(git describe --tags --abbrev=0 --match 'v*.*.*' HEAD^1 2>/dev/null || true)"
@@ -192,9 +190,10 @@ jobs:
       - if: steps.baseline.outputs.run == 'true'
         env:
           BASELINE: ${{ steps.baseline.outputs.tag }}
-        run: cargo semver-checks --workspace --baseline-rev "$BASELINE"
+        # year-month-macrosは手続き的マクロのクレートであり、year-monthといっしょにリリース
+        run: cargo semver-checks --package year-month --baseline-rev "$BASELINE"
 
-  # 組み合わせごとにビルドの結果が異なり、cacheジョブで作ったキャッシュを使えないため、Swatinem/rust-cacheを使わない。
+  # 組み合わせごとにビルドの結果が異なり、cacheジョブで作ったキャッシュを使えないため、Swatinem/rust-cacheを使わない
   features:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -210,7 +209,7 @@ jobs:
           tool: cargo-hack@0.6.47
       - run: cargo hack check --workspace --feature-powerset --lib --locked
 
-  # 他のジョブと異なるツールチェーンを使い、cacheジョブで作ったキャッシュを使えないため、Swatinem/rust-cacheを使わない。
+  # 他のジョブと異なるツールチェーンを使い、cacheジョブで作ったキャッシュを使えないため、Swatinem/rust-cacheを使わない
   msrv:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -220,7 +219,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # cargo metadataで、Cargo.tomlのrust-versionを読み出すため。
+      # cargo metadataで、Cargo.tomlのrust-versionを読み出すため
       - run: rustup toolchain install
       - name: Install the MSRV toolchain
         run: |
@@ -234,14 +233,27 @@ jobs:
 
   result:
     name: CI result
-    # すべてのジョブを列挙する。ジョブを追加または削除したときは、needsも変更する。
-    needs: [changes, secrets, hooks, clippy, docs, unit-tests, deny, machete, semver-checks, features, msrv]
-    # 取り消された実行では報告せず、新しい実行の結果を待つ。
+    # すべてのジョブを列挙する。ジョブを追加または削除したときは、needsも変更
+    needs:
+      [
+        changes,
+        secrets,
+        hooks,
+        clippy,
+        docs,
+        unit-tests,
+        deny,
+        machete,
+        semver-checks,
+        features,
+        msrv,
+      ]
+    # 取り消された実行では報告せず、新しい実行の結果を待つ
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      # changesジョブが成功し、ほかのジョブが成功したか、変更なしを理由に省略されたことを確認する。
+      # changesジョブが成功し、ほかのジョブが成功したか、変更なしを理由に省略されたことを確認
       - name: Check the results of the jobs
         env:
           NEEDS: ${{ toJSON(needs) }}

@@ -16,6 +16,7 @@
 
 ## フィーチャー
 
+- `macros`フィーチャーを有効にすると、`year_month!(2026-12)`のようなリテラルから`YearMonth`を作る`year_month!`マクロを使えます。
 - `serde`フィーチャーを有効にすると、`YearMonth`を`"2025-02"`の形の文字列としてシリアライズおよびデシリアライズできます。
 
 ## 使用例
@@ -84,3 +85,5 @@ fn main() -> Result<(), year_month::Error> {
   - 2026-12-16
   - READMEとrustdocのコメントを英語に翻訳し、日本語のREADMEをREADME.ja.mdに移動
   - crates.ioで初めて公開
+- 未リリース
+  - `macros`フィーチャーで有効になる`year_month!`マクロを追加
