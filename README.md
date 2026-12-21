@@ -85,4 +85,5 @@ See the [development guide](https://github.com/kuroyasu67/year-month/blob/main/d
   - Translated the README and the rustdoc comments into English, and moved the Japanese README to README.ja.md.
   - First release on crates.io.
 - v0.3.2
+  - 2026-12-21
   - Added the `year_month!` macro, enabled by the `macros` feature
