@@ -1,0 +1,36 @@
+[package]
+name = "year-month"
+version = "0.3.1"
+edition.workspace = true
+rust-version.workspace = true
+description = "A year-month type that does not include a day, with ISO 8601 formatting and fiscal year support"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["year-month", "date", "calendar", "fiscal-year"]
+categories = ["date-and-time"]
+include = ["src/**/*.rs", "README.md", "LICENSE-*"]
+
+[dependencies]
+serde = { version = "1", default-features = false, optional = true }
+thiserror = "2"
+time = "0.3.47"
+# マクロが展開するコードは、非公開のYearMonth::__from_macroを呼び出す。
+# したがって、両方のクレートを常に同じ組み合わせで使うように、バージョンを固定する。
+year-month-macros = { version = "=0.1.0", path = "../year-month-macros", optional = true }
+
+[dev-dependencies]
+anyhow = "1.0.105"
+rstest = "0.29.1"
+serde_json = "1.0.157"
+time = { version = "0.3.47", features = ["macros"] }
+
+[features]
+macros = ["dep:year-month-macros"]
+serde = ["dep:serde"]
+
+[lints]
+workspace = true
+
+[package.metadata.docs.rs]
+all-features = true

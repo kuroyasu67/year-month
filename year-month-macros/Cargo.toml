@@ -1,0 +1,20 @@
+[package]
+name = "year-month-macros"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Procedural macros for the year-month crate"
+license.workspace = true
+repository.workspace = true
+keywords = ["year-month", "date", "macro"]
+categories = ["date-and-time"]
+include = ["src/**/*.rs", "LICENSE-*"]
+
+[lib]
+proc-macro = true
+
+[dev-dependencies]
+rstest = "0.29.1"
+
+[lints]
+workspace = true

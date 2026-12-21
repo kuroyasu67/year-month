@@ -3,7 +3,7 @@
 ## Rustのバージョン
 
 - 開発とCIで使うツールチェーンは、`rust-toolchain.toml`の`channel`で固定する。
-- MSRV（Minimum Supported Rust Version）を`Cargo.toml`の`rust-version`に記述し、ビルドできる最も古いバージョンとする。
+- MSRV（Minimum Supported Rust Version）をルートの`Cargo.toml`にある`[workspace.package]`の`rust-version`に記述し、ビルドできる最も古いバージョンとする。
 - CIの`msrv`ジョブが、MSRVのツールチェーンでビルドできることを確かめる。
 
 ## 開発に使うツール
@@ -33,8 +33,8 @@ Podmanを使う場合は、Podmanが提供するDocker互換の`docker`コマン
 
 ```sh
 # 単体テストとドキュメントテスト
-cargo nextest run --all-features
-cargo test --doc --all-features
+cargo nextest run --workspace --all-features
+cargo test --workspace --doc --all-features
 
 # リンター
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
@@ -42,3 +42,29 @@ cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 # すべてのGitフック
 prek run --all-files
 ```
+
+## クレートの構成
+
+このリポジトリは、次の2つのクレートで構成するワークスペースである。
+ルートの`Cargo.toml`は、クレートを持たない仮想ワークスペースであり、2つのクレートに共通する設定とリンターの設定を記述する。
+
+| クレート | 場所 | 内容 |
+| --- | --- | --- |
+| `year-month` | `year-month/` | `YearMonth`型などの本体 |
+| `year-month-macros` | `year-month-macros/` | `year_month!`マクロを実装する手続き的マクロ |
+
+- `year-month/`と`year-month-macros/`にある`README.md`、`LICENSE-MIT`および`LICENSE-APACHE`は、ルートのファイルへのシンボリックリンクである。
+  crates.ioへ公開するパッケージに、これらのファイルを含めるためである。
+- 利用者は`year-month-macros`に直接依存せず、`year-month`の`macros`フィーチャーを有効にする。
+- `year_month!`マクロが展開するコードは、`#[doc(hidden)]`を付けた`YearMonth::__from_macro`を呼び出す。
+  したがって、`year-month`は`year-month-macros`のバージョンを`=`で固定し、2つのクレートを必ず一緒にリリースする。
+- `year-month-macros`は`year-month`に依存できないため、年の下限値と上限値を独自の定数として持つ。
+  `MIN_YEAR`または`MAX_YEAR`を変更する場合は、`year-month-macros/src/lib.rs`にある同じ名前の定数も変更する。
+- `year_month!`マクロの文書は、`year-month`の再エクスポートに書く。
+- rust-analyzerで`macros`フィーチャーのコードを解析するには、エディターの設定で`rust-analyzer.cargo.features`を`"all"`にする。
+
+## リリース
+
+1. `year-month-macros`を変更した場合は、`year-month-macros/Cargo.toml`の`version`と、`year-month/Cargo.toml`にある`year-month-macros`の`=`で固定したバージョンを、同じ値に更新する。
+2. `cargo publish -p year-month-macros`で、`year-month-macros`を先に公開する。
+3. `cargo publish -p year-month`で、`year-month`を公開する。
