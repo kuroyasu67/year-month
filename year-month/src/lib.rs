@@ -5,13 +5,6 @@
 //! Years from 1 through 9999 are supported.
 //!
 //! Conversion to and from strings follows the ISO 8601 `YYYY-MM` format.
-//!
-//! # Features
-//!
-//! - `macros`: enables the `year_month!` macro, which creates a [`YearMonth`] from a literal
-//!   such as `2026-12` and checks it at compile time.
-//! - `serde`: serializes and deserializes [`YearMonth`] as a string in the `YYYY-MM` format,
-//!   such as `"2025-02"`.
 
 use std::iter::FusedIterator;
 
